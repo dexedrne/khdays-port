@@ -319,9 +319,19 @@ static void test_mission_review_upright(void)
         for (int i = 0; i < comp.shape_count; ++i) {
             lower += (comp.shapes[i].words[KO_FLAGS] & KOF_LOWER) != 0u;
         }
-        /* upright: the upper screen's picture above, the lower screen whole below it */
+        /* upright: the upper screen's picture above (the review, one whole shape), the lower screen whole
+         * below it (the window's, no lower shape in the picture) */
         CHECK(comp.screens == KHDAYS_SCREENS_UPPER && fabsf(comp.lower_below - 0.92f) < 0.0005f);
-        CHECK(comp.shape_count == 0 && lower == 0);
+        CHECK(comp.shape_count == 1 && lower == 0);
+        {
+            float x1, y1, x2, y2;
+            memcpy(&x1, &comp.shapes[0].words[KO_DST_X1], 4);
+            memcpy(&y1, &comp.shapes[0].words[KO_DST_Y1], 4);
+            memcpy(&x2, &comp.shapes[0].words[KO_DST_X2], 4);
+            memcpy(&y2, &comp.shapes[0].words[KO_DST_Y2], 4);
+            /* the upper screen covering the picture (its 4:3 stretched over the window's shape) */
+            CHECK(x1 <= 0.5f && y1 <= 0.5f && x2 >= (float)columns[n] - 0.5f && y2 >= 191.5f);
+        }
     }
     khdays_composition_set_upright(0);
     printf("mission review upright: PASS (the lower screen below the picture, the upper's above)\n");
