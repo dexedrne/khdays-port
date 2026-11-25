@@ -145,6 +145,9 @@ void khdays_composition_set_fill(int picture, int movies);
 /* The phone held upright on one screen: `upright` 1 makes the section condition `upright` hold (a section may then
  * put the lower screen below the picture: `lower-below`). 0 at the start and on a PC. */
 void khdays_composition_set_upright(int upright);
+/* Whether the phone is held upright (khdays_composition_set_upright): the field's dialogue lines are drawn
+ * centred in their box then (ui/text.c, round 15). */
+int khdays_composition_upright(void);
 int khdays_composition_fill(void);
 /* The HUD's frame on the phone's filled display: the part of a picture `columns` DS dots wide (192 high) the
  * window shows inside its visible safe area (host/app/mobile_touch.h khdays_mobile_visible), x0, y0, x1, y1 in

@@ -5,6 +5,7 @@
 #include "../host/app/hud_settings.h"
 #include "bg.h"
 #include "button_icons.h"
+#include "composition.h"
 #include "elements.h"
 #include "parts.h"
 #include "kh2_information.h"
@@ -3416,6 +3417,36 @@ static int emit_information(Canvas *c, int ox, int oy, const KhdaysBgLayer *laye
                                       coverage);
 }
 
+/* host/render/onescreen.c: the situation and states the pictures were made for last (ui/situation.h); any
+ * thread. */
+int khdays_onescreen_scene(void);
+unsigned khdays_onescreen_states(void);
+
+/* Round 15 (owner, 2026-11-25: "portrait chat dialogue is like not fitting the box"): the field's dialogue
+ * panel -- a mission's start panel, which a person's words use too -- is 32 cells (256 DS dots) wide, and
+ * its entry lines go into a 24-cell (192-dot) surface at the box's left (Ov002_SceneLayoutPanelWindow's
+ * cells 4,18, 24 x 5; Ov002_SceneDrawEntryLines). The box's right 64 dots hold the speaker's picture and
+ * are empty without one. Held upright the box spans the phone's width, so the lines read as crammed into
+ * its left three quarters, the "next" heart -- the box's middle -- standing away from them. In portrait the
+ * port draws that entry surface three cells (24 dots) to the right, its 192 columns centred in the 256, so
+ * the lines and the heart sit together; lying down, and every other text, keep the game's place. */
+#define DIALOGUE_LINES_SHIFT 24 /* 3 cells: half of the box's 64-dot right part */
+static int dialogue_lines_shift(const Canvas *c)
+{
+    if (!khdays_composition_upright() || c->engine != 0 || c->bpp != 4 || c->area_w != 24 || c->area_h < 3 ||
+        c->area_h > 7 || (c->area_h & 1) == 0) {
+        return 0;
+    }
+    {
+        const int scene = khdays_onescreen_scene();
+        if (!(khdays_onescreen_states() & (1u << KHDAYS_ST_DIALOG)) ||
+            (scene != KHDAYS_SIT_FIELD && scene != KHDAYS_SIT_FIELD_3D_BOTH)) {
+            return 0;
+        }
+    }
+    return DIALOGUE_LINES_SHIFT;
+}
+
 static void emit(void)
 {
     const int profile = profiling();
@@ -3552,10 +3583,11 @@ static void emit(void)
         e.image = c->image;
         KhdaysUiElement anchor = e;
         int anchor_cells = -1;
+        const int dx = dialogue_lines_shift(c); /* (round 15: the field dialogue's lines centred in their box) */
         for (int ex = x - lw; !information && !deck_hidden && ex < KHDAYS_SCREEN_W; ex += lw) {
             for (int ey = y - lh; ey < KHDAYS_SCREEN_H; ey += lh) {
                 if (ex + c->area_w * 8 > 0 && ey + c->area_h * 8 > 0) {
-                    e.x = (float)ex;
+                    e.x = (float)(ex + dx);
                     e.y = (float)ey;
                     if (c->extra) {
                         int visible = 0;

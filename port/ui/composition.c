@@ -2096,6 +2096,11 @@ void khdays_composition_set_upright(int upright)
     upright_picture = upright != 0;
 }
 
+int khdays_composition_upright(void)
+{
+    return upright_picture;
+}
+
 void khdays_composition_set_fill(int picture, int movies)
 {
     fill_picture = picture != 0;
