@@ -2501,9 +2501,6 @@ static void present_now(const KhdaysFramePackage *p, int first)
                 p, raster || one.backdrop != NULL || hd_tiles || port2d_mode != 2 ? n2d : 1, n, raster, &one);
             one_drawn = drawn;
             one_made = one_made || drawn;
-            if (drawn) {
-                speed_drew(screens_shown(), n2d, one.lower_shown > n2d ? one.lower_shown : n2d, n, hd_tiles);
-            }
             /* the room change's quad, in the list this picture was drawn from, when its 3D shows in it */
             find_wipe(raster && p->field_wipe && one_kind == KHDAYS_SCREENS_UPPER && p->upper == 0
                           ? (list != NULL ? list : &p->list3d)
@@ -2524,7 +2521,8 @@ static void present_now(const KhdaysFramePackage *p, int first)
         if (drawn) {
             port2d_drawn = 1;
             port2d_upper = p->upper;
-            speed_drew("two screens", n2d, n2d, n, hd_tiles);
+            /* (the session log's settings: a page's lower screen at the scale it is shown at, else the 2D's) */
+            speed_drew(screens_shown(), n2d, one.lower_shown > n2d ? one.lower_shown : n2d, n, hd_tiles);
             latest_drawn_by_card = raster;
             khdays_raster3d_use_list(NULL, NULL);
             if (port2d_mode == 2 && !blend_frame) { /* a screen blend's frame is not the DS's picture */
