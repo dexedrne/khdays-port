@@ -858,6 +858,20 @@ static void test_video_settings(void)
     /* No [video]: the defaults, silently. */
     CHECK(load_text("version = 1\n", &q) == 0 && memcmp(&q.video, &p.video, sizeof(p.video)) == 0);
 
+    /* Show FPS (round 16, the owner: "days cant we turn off the fps counter"): off in the shipped defaults --
+     * the phone's build included -- and a file's own value is the player's, kept on or off. */
+    CHECK(!p.video.show_fps);
+    CHECK(load_text("version = 1\n", &q) == 0 && !q.video.show_fps);
+    CHECK(load_text("[video]\nshow_fps = on\n", &q) == 0 && q.video.show_fps);
+    CHECK(load_text("[video]\nshow_fps = off\n", &q) == 0 && !q.video.show_fps);
+#if defined(KHDAYS_IOS) || defined(KHDAYS_MOBILE_TEST)
+    {
+        KhdaysVideo phone;
+        khdays_video_default(&phone);
+        CHECK(!phone.show_fps); /* the iPhone build's shipped default: off */
+    }
+#endif
+
     /* Every value, and back through a save. */
     CHECK(load_text("[video]\ninternal_resolution = window\naspect = 16:10\nscaling = smooth\n"
                     "texture_smoothing = on\nhd_graphics = off\ndump_graphics = on\n",

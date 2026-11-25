@@ -265,7 +265,8 @@ void khdays_video_default(KhdaysVideo *v)
     v->texture_smoothing = 0;
     v->movies = KHDAYS_MOVIES_HD; /* the maintainer's choice */
     v->picture_ds = 0;            /* the maintainer's choice */
-    v->show_fps = 0;
+    v->show_fps = 0; /* off: the shipped default on the phone too (round 16, the owner: "days cant we turn off
+                      * the fps counter"); a settings file's own value is the player's and is kept as it is */
     v->backend = KHDAYS_BACKEND_AUTO;
     v->hd_graphics = 1;
     v->culling = 1;
