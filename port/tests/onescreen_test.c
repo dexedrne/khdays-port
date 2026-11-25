@@ -293,6 +293,100 @@ static void test_world_selector_upright(void)
     khdays_composition_load();
 }
 
+/* Round 16: a mission's results (scene 6, ov005) on the phone held upright. The results are the LOWER
+ * screen's (Ov005_FadeInResultScreen.c's "Fade in the sub-screen"); the upright picture of the two screens
+ * side by side was the upper screen alone, the results drawn nowhere. Upright the composition now asks the
+ * window for the lower screen below the picture (`lower-below 0.92`, the world selector's), no lower shape in
+ * the picture; lying down, the two screens side by side as before. */
+static void test_mission_review_upright(void)
+{
+    static const int columns[] = {256, 308, 342};
+    KhdaysSituation review = {KHDAYS_SIT_MISSION_REVIEW, 0};
+    KhdaysComposition comp;
+    mods_file = KHDAYS_PORT_COMPOSITIONS_FILE;
+    ignored_lines = 0;
+    khdays_composition_load();
+    CHECK(ignored_lines == 0);
+    khdays_composition_set_hud_size(4);
+    for (size_t n = 0; n < sizeof(columns) / sizeof(columns[0]); ++n) {
+        int lower = 0;
+        khdays_composition_set_upright(0);
+        khdays_composition_for(&review, columns[n], &comp);
+        /* lying: both screens side by side, nothing asked below */
+        CHECK(comp.screens == KHDAYS_SCREENS_SIDE_BY_SIDE && comp.lower_below == 0.0f);
+        khdays_composition_set_upright(1);
+        khdays_composition_for(&review, columns[n], &comp);
+        for (int i = 0; i < comp.shape_count; ++i) {
+            lower += (comp.shapes[i].words[KO_FLAGS] & KOF_LOWER) != 0u;
+        }
+        /* upright: the upper screen's picture above, the lower screen whole below it */
+        CHECK(comp.screens == KHDAYS_SCREENS_UPPER && fabsf(comp.lower_below - 0.92f) < 0.0005f);
+        CHECK(comp.shape_count == 0 && lower == 0);
+    }
+    khdays_composition_set_upright(0);
+    printf("mission review upright: PASS (the lower screen below the picture, the upper's above)\n");
+}
+
+/* The field's mission panel and the upper screen's pieces under it, each way: lying down the panel's 248 dots
+ * at 0.5 (124 picture dots) and the notices' piece at margin 29; held upright (round 16) the panel at the DS's
+ * own size (248) and the piece under it at margin 52. */
+static float field_shape_width(int upright, float src_x, float src_y, float *top_margin)
+{
+    static const int columns = 256;
+    /* the two pieces looked for: the mission's panel (4,152 248 x 40) and the notices and timer (0,0 108 x 86) */
+    const float want_w = src_x == 4.0f ? 248.0f : 108.0f;
+    const float want_h = src_x == 4.0f ? 40.0f : 86.0f;
+    KhdaysSituation field = {KHDAYS_SIT_FIELD, (1u << KHDAYS_ST_HUD) | (1u << KHDAYS_ST_MISSION_PANEL)};
+    KhdaysComposition comp;
+    float width = -1.0f;
+    khdays_composition_set_hud_size(4);
+    khdays_composition_set_upright(upright);
+    khdays_composition_for(&field, columns, &comp);
+    for (int i = 0; i < comp.shape_count; ++i) {
+        const uint32_t *w = comp.shapes[i].words;
+        float sx, sy, sw, sh, x1, y1, x2, y2;
+        memcpy(&sx, &w[KO_SRC_X], 4);
+        memcpy(&sy, &w[KO_SRC_Y], 4);
+        memcpy(&sw, &w[KO_SRC_W], 4);
+        memcpy(&sh, &w[KO_SRC_H], 4);
+        if (sx != src_x || sy != src_y || sw != want_w || sh != want_h) {
+            continue;
+        }
+        memcpy(&x1, &w[KO_DST_X1], 4);
+        memcpy(&y1, &w[KO_DST_Y1], 4);
+        memcpy(&x2, &w[KO_DST_X2], 4);
+        memcpy(&y2, &w[KO_DST_Y2], 4);
+        width = x2 - x1;
+        if (top_margin != NULL) {
+            *top_margin = y1;
+        }
+        break;
+    }
+    khdays_composition_set_upright(0);
+    return width;
+}
+
+static void test_field_panel_upright(void)
+{
+    float lying_top = 0.0f, upright_top = 0.0f, lying_notice = 0.0f, upright_notice = 0.0f;
+    mods_file = KHDAYS_PORT_COMPOSITIONS_FILE;
+    ignored_lines = 0;
+    khdays_composition_load();
+    CHECK(ignored_lines == 0);
+    const float lying = field_shape_width(0, 4.0f, 152.0f, &lying_top);
+    const float upright = field_shape_width(1, 4.0f, 152.0f, &upright_top);
+    CHECK(lying > 0.0f && fabsf(lying - 124.0f) < 0.5f);   /* 248 x 0.5 */
+    CHECK(upright > 0.0f && fabsf(upright - 248.0f) < 0.5f); /* 248 x 1 */
+    CHECK(upright > lying * 1.9f);
+    (void)field_shape_width(0, 0.0f, 0.0f, &lying_notice);
+    (void)field_shape_width(1, 0.0f, 0.0f, &upright_notice);
+    (void)lying_top;
+    (void)upright_top;
+    CHECK(lying_notice > 0.0f && upright_notice > lying_notice);
+    printf("field panel upright: PASS (the panel %g -> %g picture dots wide, the notices' piece at y %g -> %g)\n",
+           (double)lying, (double)upright, (double)lying_notice, (double)upright_notice);
+}
+
 /* The port's own compositions: every line read; the game over's orb with its lines; the credits;
  * the countdown and the lock-on at the top in the middle whether the mission's information shows
  * or not; the party's rows -- at every HUD size. */
@@ -2269,6 +2363,8 @@ int main(void)
     test_places();
     test_real_file();
     test_world_selector_upright();
+    test_mission_review_upright();
+    test_field_panel_upright();
     test_lower_page();
     test_field_hud_reference();
     test_hud_edge_alignment();
