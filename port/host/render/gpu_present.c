@@ -588,11 +588,23 @@ static int lower_whole_wanted(void)
 }
 
 /* The engine's scale the page is shown at: the window's pixels a DS dot of the picture, the shape's own scale
- * times it, rounded up (khdays_onescreen_lower_scale), `LOWER_SCALE_MOST` at most. */
+ * times it, rounded up (khdays_onescreen_lower_scale), `LOWER_SCALE_MOST` at most. The larger of the presentation's
+ * two scales to the window: on the phone the picture covers it (OVERSCAN), and a page composed a little finer than
+ * a fitted picture is drawn is only memory (the window draws it at its own size either way). */
 static int lower_page_scale(const uint32_t *shapes, int count)
 {
-    const float shown = shown_scale(); /* the window's pixels a DS dot the picture is shown at */
-    int n;
+    int pw = 0, ph = 0, n;
+    float sx, sy, shown;
+    if (window == NULL || columns <= 0) {
+        return 0;
+    }
+    picture_area(&pw, &ph);
+    if (pw <= 0 || ph <= 0) {
+        return 0;
+    }
+    sx = (float)pw / (float)columns;
+    sy = (float)ph / (float)H;
+    shown = SDL_max(sx, sy);
     if (shown < 1.0f) {
         return 0;
     }
