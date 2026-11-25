@@ -592,8 +592,16 @@ static void picture_report(SDL_Window *window, SDL_Renderer *renderer)
                     sum[2] / all);
         }
         if (shot_dir != NULL) {
-            /* saved no wider than 1024: every k-th pixel */
-            const int k = (rgba->w + 1023) / 1024, w = rgba->w / k, h = rgba->h / k;
+            /* saved no wider than 1024: every k-th pixel -- or, with KHDAYS_SHOT_WINDOW_FULL=1, every pixel (the
+             * phone's own size: round 13's pictures of a page's text, before and after it is drawn at that size) */
+            static int shot_full = -1;
+            int k, w, h;
+            if (shot_full < 0) {
+                shot_full = SDL_getenv("KHDAYS_SHOT_WINDOW_FULL") != NULL ? 1 : 0;
+            }
+            k = shot_full == 1 ? 1 : (rgba->w + 1023) / 1024;
+            w = rgba->w / k;
+            h = rgba->h / k;
             uint8_t *small = (uint8_t *)SDL_malloc((size_t)w * (size_t)h * 4);
             if (small != NULL) {
                 char path[512];
