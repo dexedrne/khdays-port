@@ -2189,11 +2189,87 @@ static void test_minimap_image(void)
     free(p);
 }
 
+/* Round 13 (from sonofskywalker3's khdays-358-android beta 13): a page -- the lower screen shown whole, undimmed,
+ * in the picture (a tutorial's, the load menu's, a world list's) -- is drawn at the scale it is shown at: the
+ * window's pixels a DS dot the picture is shown at, the page's own scale times them; a crop of it and a dimmed
+ * backdrop keep the 2D's setting; the page is the window's to draw only while it is the picture's one shape of
+ * the lower screen. */
+static void test_lower_page(void)
+{
+    uint32_t shapes[3 * KO_WORDS];
+    float src[4], dst[4];
+    memset(shapes, 0, sizeof(shapes));
+    shapes[KO_FLAGS] = KOF_LOWER;
+    put_float(shapes, KO_SRC_X, 0.0f), put_float(shapes, KO_SRC_Y, 0.0f);
+    put_float(shapes, KO_SRC_W, 256.0f), put_float(shapes, KO_SRC_H, 192.0f);
+    put_float(shapes, KO_DST_X1, 0.0f), put_float(shapes, KO_DST_Y1, 0.0f);
+    put_float(shapes, KO_DST_X2, 256.0f), put_float(shapes, KO_DST_Y2, 192.0f);
+    put_float(shapes, KO_SCALE_X, 1.0f), put_float(shapes, KO_SCALE_Y, 1.0f);
+    put_float(shapes, KO_OPACITY, 1.0f);
+    /* the phone upright, the picture covering it: 14.86 window pixels a DS dot -- composed at 15x */
+    CHECK(khdays_onescreen_lower_scale(shapes, 1, 14.86f) == 15);
+    CHECK(khdays_onescreen_lower_page(shapes, 1, src, dst) == 1);
+    CHECK(src[0] == 0.0f && src[1] == 0.0f && src[2] == 256.0f && src[3] == 192.0f);
+    CHECK(dst[0] == 0.0f && dst[1] == 0.0f && dst[2] == 256.0f && dst[3] == 192.0f);
+    /* a crop of it (the field's map): no page */
+    put_float(shapes, KO_SRC_W, 104.0f), put_float(shapes, KO_SRC_H, 64.0f);
+    put_float(shapes, KO_DST_X2, 104.0f), put_float(shapes, KO_DST_Y2, 64.0f);
+    CHECK(khdays_onescreen_lower_scale(shapes, 1, 14.86f) == 0);
+    CHECK(khdays_onescreen_lower_page(shapes, 1, src, dst) == 0);
+    /* the page at 0.5 of the DS's size: 7.43 pixels a dot, composed at 8x */
+    put_float(shapes, KO_SRC_W, 256.0f), put_float(shapes, KO_SRC_H, 192.0f);
+    put_float(shapes, KO_SCALE_X, 0.5f), put_float(shapes, KO_SCALE_Y, 0.5f);
+    put_float(shapes, KO_DST_X2, 128.0f), put_float(shapes, KO_DST_Y2, 96.0f);
+    CHECK(khdays_onescreen_lower_scale(shapes, 1, 14.86f) == 8);
+    CHECK(khdays_onescreen_lower_page(shapes, 1, src, dst) == 1);
+    /* a dimmed backdrop (the settings', the save menu's): no page */
+    shapes[KO_FLAGS] = KOF_LOWER | KOF_DIM;
+    put_float(shapes, KO_SCALE_X, 1.0f), put_float(shapes, KO_SCALE_Y, 1.0f);
+    put_float(shapes, KO_OPACITY, 0.35f);
+    CHECK(khdays_onescreen_lower_scale(shapes, 1, 14.86f) == 0);
+    CHECK(khdays_onescreen_lower_page(shapes, 1, src, dst) == 0);
+    /* the page and another shape of the lower screen beside it (the field's HUD): the scale is the page's, but
+     * the window does not draw it (the pass reads the screen at the 2D's scale) */
+    shapes[KO_FLAGS] = KOF_LOWER;
+    put_float(shapes, KO_SCALE_X, 1.0f), put_float(shapes, KO_SCALE_Y, 1.0f);
+    put_float(shapes, KO_DST_X2, 256.0f), put_float(shapes, KO_DST_Y2, 192.0f);
+    put_float(shapes, KO_OPACITY, 1.0f);
+    shapes[KO_WORDS + KO_FLAGS] = KOF_LOWER;
+    put_float(shapes + KO_WORDS, KO_SRC_W, 104.0f), put_float(shapes + KO_WORDS, KO_SRC_H, 64.0f);
+    put_float(shapes + KO_WORDS, KO_SCALE_X, 1.0f), put_float(shapes + KO_WORDS, KO_SCALE_Y, 1.0f);
+    put_float(shapes + KO_WORDS, KO_OPACITY, 1.0f);
+    CHECK(khdays_onescreen_lower_scale(shapes, 2, 14.86f) == 15);
+    CHECK(khdays_onescreen_lower_page(shapes, 2, src, dst) == 0);
+    /* the port's own compositions: a tutorial's page is the lower screen whole at the DS's size (the phone
+     * upright composes it at 15x); the world selector's lower screen below the picture is no shape of the
+     * picture at all (it is not read by the pass); the field's HUD has crops of the lower screen only */
+    mods_file = KHDAYS_PORT_COMPOSITIONS_FILE;
+    khdays_composition_load();
+    khdays_composition_set_hud_size(4);
+    khdays_composition_set_lower_view(0, 0);
+    {
+        KhdaysSituation tutorial = {KHDAYS_SIT_TUTORIAL, 0};
+        KhdaysSituation field = {KHDAYS_SIT_FIELD, 1u << KHDAYS_ST_HUD | 1u << KHDAYS_ST_MISSION_PANEL};
+        KhdaysComposition comp;
+        khdays_composition_set_upright(0);
+        khdays_composition_for(&tutorial, 256, &comp);
+        CHECK(khdays_onescreen_lower_page((const uint32_t *)(const void *)comp.shapes, comp.shape_count, src, dst) == 1);
+        CHECK(khdays_onescreen_lower_scale((const uint32_t *)(const void *)comp.shapes, comp.shape_count, 14.86f) ==
+              15);
+        khdays_composition_for(&field, 256, &comp);
+        CHECK(khdays_onescreen_lower_page((const uint32_t *)(const void *)comp.shapes, comp.shape_count, src, dst) ==
+              0);
+        CHECK(khdays_onescreen_lower_scale((const uint32_t *)(const void *)comp.shapes, comp.shape_count, 14.86f) ==
+              0);
+    }
+}
+
 int main(void)
 {
     test_places();
     test_real_file();
     test_world_selector_upright();
+    test_lower_page();
     test_field_hud_reference();
     test_hud_edge_alignment();
     test_mission_panel_place();
