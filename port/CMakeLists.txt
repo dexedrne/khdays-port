@@ -866,6 +866,7 @@ add_executable(khdays-native
     runtime/movies/scene_map.c            # the theater's HD scenes: the map
     runtime/movies/scenes.c               # its files, and the scene the event runs
     host/movies/movie_subtitles.c         # the theater's subtitles over the HD video
+    host/movies/subtitle_scale.c          # their size and place on the phone held upright (round 14)
     host/movies/theater_music.c           # ... and its music
     host/movies/music_schedule.c
     runtime/net/net_session.c          # the multiplayer's session

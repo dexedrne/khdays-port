@@ -216,6 +216,25 @@ A frame of the schedule is a picture of the theater's video: a video at that
 rate, or at 30000/1001 (the same pictures, slower), counts its own pictures;
 another counts the time at the schedule's rate.
 
+**Held upright (round 14).** On the phone held upright the video covers the
+window and the lines are drawn inside a 16:9 box fitted to the window
+(`gpu_present.c` `in_safe_area`); at 2007 x 2853 that box is 2007 x 1129, so a
+file made for 1920 x 1080 had its glyphs drawn at 1.045 times their size: the
+host run at 2007 x 2853 measured a line's bright core 26 pixels tall and its
+dark edge 31, while the picture around them was zoomed. The lines are now
+drawn so the file's tallest line's ink (its bright rows in the atlas, the dark
+edge around them left out) is 60 pixels tall -- the mission panel's text (its
+own lines 62 and 70, measured the same way on the round-13 page) -- as far as
+the picture's width lets them: the width of the file's widest line caps it.
+One file is one font at one size, so a line without tall ascenders or
+descenders is drawn proportionally smaller, as the game's own text is. Each
+line keeps its middle's place and its cue grows up from its lowest row, so a
+line never leaves the picture and the rows of a two-row cue keep their
+51-pixel spacing scaled; measured on the atlas (`movie_subtitles.c`), the
+arithmetic in `host/movies/subtitle_scale.c`. Lying, and on a desktop, the
+file's own size is used. `KHDAYS_SUBTITLE_SCALE=0` draws them as the file has
+them, to compare.
+
 ## Making them (`tools/hd`)
 
 Each tool reads the player's own copies -- nothing of the collections is in the

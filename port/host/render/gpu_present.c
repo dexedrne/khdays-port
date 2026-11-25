@@ -587,6 +587,20 @@ static int lower_whole_wanted(void)
     return wanted;
 }
 
+/* Round 14: held upright, the cutscene subtitles drawn as large as the phone's own text (60 pixels of
+ * glyph ink, the mission panel's) instead of the file's (a video's or the game's own). Each off keeps
+ * them as they were, to compare (KHDAYS_SUBTITLE_SCALE=0: the HD videos'; KHDAYS_MOVIE_TEXT_SCALE=0:
+ * the game's own movie text). */
+static int subtitle_scale_wanted(void)
+{
+    static int wanted = -1;
+    if (wanted < 0) {
+        const char *v = SDL_getenv("KHDAYS_SUBTITLE_SCALE");
+        wanted = !(v != NULL && v[0] == '0');
+    }
+    return wanted;
+}
+
 /* The engine's scale the page is shown at: the window's pixels a DS dot of the picture, the shape's own scale
  * times it, rounded up (khdays_onescreen_lower_scale), `LOWER_SCALE_MOST` at most. The larger of the presentation's
  * two scales to the window: on the phone the picture covers it (OVERSCAN), and a page composed a little finer than
@@ -2877,20 +2891,24 @@ static void draw_hd_movie(void)
         SDL_RenderTexture(renderer, hd_movie, NULL, NULL);
         if (khdays_subtitles_shown()) {
             SDL_FRect at;
+            /* round 14: held upright, the phone's own text size for the lines the video's file has small
+             * (the mission panel's, 56-64 pixels of glyph); lying or on a desktop, the file's own size */
+            const float least_ink =
+                window != NULL && khdays_mobile_portrait(window) && subtitle_scale_wanted() ? 60.0f : 0.0f;
             if (movies_fill_now() && in_safe_area((float)hd_movie_w, (float)hd_movie_h, &at)) {
                 const SDL_Rect port = {(int)at.x, (int)at.y, (int)at.w, (int)at.h};
                 SDL_SetRenderViewport(renderer, &port);
-                khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, port.w, port.h);
+                khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, port.w, port.h, least_ink);
                 out_of_safe_area();
             } else {
-                khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, hd_movie_w, hd_movie_h);
+                khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, hd_movie_w, hd_movie_h, 0.0f);
             }
         }
 #else
         present_size(hd_movie_w, hd_movie_h);
         SDL_RenderTexture(renderer, hd_movie, NULL, NULL);
         if (khdays_subtitles_shown()) {
-            khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, hd_movie_w, hd_movie_h);
+            khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, hd_movie_w, hd_movie_h, 0.0f);
         }
 #endif
         darken(1.0f - hd_movie_level);

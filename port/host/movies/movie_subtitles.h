@@ -20,8 +20,13 @@ void khdays_movie_subtitles_load(const char *movie, int language);
 
 /* The host's thread, after the video's picture is drawn at `width` x
  * `height` (the renderer's logical size): the lines due at `time` (the
- * picture's, in seconds) of a file of `fps` frames a second. */
-void khdays_movie_subtitles_draw(struct SDL_Renderer *renderer, double time, double fps, int width, int height);
+ * picture's, in seconds) of a file of `fps` frames a second. `least_ink`:
+ * with a value over 0, the file's tallest line is drawn with that many pixels
+ * of bright glyph ink (the phone held upright draws the lines at the phone's
+ * own text size), as far as `width` lets them, the others as one font draws
+ * them; 0 draws them as the file has them. */
+void khdays_movie_subtitles_draw(struct SDL_Renderer *renderer, double time, double fps, int width, int height,
+                                 float least_ink);
 
 /* The host's thread: its texture freed (the renderer goes, or the video is over). */
 void khdays_movie_subtitles_release(void);

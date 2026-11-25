@@ -470,7 +470,7 @@ static void draw_voice_subtitles(SDL_Renderer *renderer)
     }
     SDL_GetRenderLogicalPresentation(renderer, &lw, &lh, &mode);
     SDL_SetRenderLogicalPresentation(renderer, 1920, 1080, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    khdays_movie_subtitles_draw(renderer, seconds, 0.0, 1920, 1080);
+    khdays_movie_subtitles_draw(renderer, seconds, 0.0, 1920, 1080, 0.0f);
     SDL_SetRenderLogicalPresentation(renderer, lw, lh, mode);
 }
 

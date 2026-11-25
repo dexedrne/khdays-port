@@ -121,6 +121,8 @@ target_link_libraries(elements PRIVATE khdays-gfx)
 host_test(mod_polygon)
 target_link_libraries(mod_polygon PRIVATE khdays-gfx)
 host_test(movie_hd ${port}/runtime/movies/movie_hd.c ${port}/runtime/movies/scene_map.c)
+# Round 14: the cutscene subtitles' size and place on the phone held upright.
+host_test(subtitle_scale ${port}/host/movies/subtitle_scale.c)
 # The HD videos' shared player (Apple's: host/movies/movie_hd_core.c) against a made-up decoder, on SDL's
 # dummy audio driver.
 host_test(movie_hd_core ${port}/host/movies/movie_hd_core.c)
