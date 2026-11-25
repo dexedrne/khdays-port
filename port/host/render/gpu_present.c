@@ -612,6 +612,18 @@ static int lower_page_scale(const uint32_t *shapes, int count)
     if (n > LOWER_SCALE_MOST) {
         n = LOWER_SCALE_MOST;
     }
+    if (n > 0) {
+        /* (once a scale: what a page is composed at, and the window it is for) */
+        static int last_n = -1, last_pw = -1, last_ph = -1;
+        if ((n != last_n || pw != last_pw || ph != last_ph) && khdays_log_on()) {
+            last_n = n;
+            last_pw = pw;
+            last_ph = ph;
+            khdays_log("graphics: the lower screen shown whole at %dx (the window %dx%d pixels, the picture %d "
+                       "columns, %.2f pixels a DS dot)",
+                       n, pw, ph, columns, (double)shown);
+        }
+    }
     return n;
 }
 
