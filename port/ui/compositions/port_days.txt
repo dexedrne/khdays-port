@@ -423,6 +423,7 @@ stop
 [mission-review if upright]
 screens upper
 brightness upper
+shape upper at centre scale cover
 lower-below 0.92
 stop
 [mission-review]
