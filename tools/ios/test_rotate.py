@@ -138,7 +138,9 @@ class Report:
             number = head[1]
             self.way, self.logical = head[4], (int(head[6]), int(head[7]))
             self.window = (int(head[2]), int(head[3]))
-            for m in range(n + 1, min(len(lines), n + 12)):
+            for m in range(n + 1, len(lines)):
+                if HEADER.match(lines[m]):
+                    break
                 layout, lit, saved = LAYOUT.match(lines[m]), LIT.match(lines[m]), SAVED.match(lines[m])
                 keys = KEYS.match(lines[m])
                 if keys and keys[1] == number:
@@ -195,7 +197,7 @@ def check_shape(c, lines, what, shape, at, view, least, one_picture, inset=False
     r = Report(lines, at)
     c.check(f"{what}: the picture is reported", r.ok)
     if not r.ok:
-        return at
+        return at + 1
     # a picture is placed by whole dots of its own (SDL's viewport): right to within one of them
     dot = max(r.picture[2] / r.logical[0], 1.0)
     slack = math.ceil(dot) + 2
@@ -319,8 +321,8 @@ def words(orders):
 
 def title_case(exe, rom, pictures):
     order = [UNFOLDED_L, UNFOLDED_P, UNFOLDED_L, FOLDED_P, FOLDED_L, CONSOLE_L, CONSOLE_P, UNFOLDED_P, UNFOLDED_L]
-    # the boot logos first (frame 300, before the title's menu), then the title through every shape
-    script = ["0*ps5", "300!report", "t", "60!report"]
+    # the boot logos first (during scene 1, before the title's menu), then the title through every shape
+    script = ["0*ps5", "s1", "210!report", "t", "60!report"]
     for n, shape in enumerate(order[1:]):
         script += [turn(120 + 150 * n, shape), f"{120 + 150 * n + 100}!report"]
     end = 120 + 150 * (len(order) - 1)

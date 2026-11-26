@@ -1347,8 +1347,10 @@ static int draw(const KhdaysFramePackage *p, int scale, int scale3d, int raster,
         SDL_SetError("the 3D at that resolution is not drawn");
         return 0;
     }
-    if (layers && one == NULL && raster_columns > KHDAYS_FRAME_W) {
-        wide = (uint32_t)(raster_columns - KHDAYS_FRAME_W) / 2u; /* as wide as its 3D, no HUD piece moved */
+    /* A stacked menu can receive the last wide one-screen frame during a turn. Its DS columns
+     * stay centred in the actual raster target, as they do for a captured layer. */
+    if (one == NULL && raster_columns >= KHDAYS_FRAME_W && (layers || (p->wants & KHDAYS_WANT_SITUATION))) {
+        wide = (uint32_t)(raster_columns - KHDAYS_FRAME_W) / 2u;
     }
     columns_a = KHDAYS_FRAME_W + 2 * (int)wide;
     if (raster && raster_columns != (one != NULL ? one->columns : columns_a)) {
