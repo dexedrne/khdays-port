@@ -2,6 +2,8 @@
 
 Run the steps in order on an Apple Silicon Mac with Xcode, CMake 3.25+, Ninja, Python 3.11+ and pycparser. The first configure needs the pinned dependency downloads or their local caches. Set `SDL3_SOURCE` to reuse a local SDL 3.4.12 source checkout. Every script is headless and niced and opens no window.
 
+For an unsigned release, run `tools/ios/build-unsigned-ipa.sh` on the Mac. It builds a fresh arm64 device app, checks the packaged executable and bundle, and writes `../build/iphoneos/khdays-unsigned.ipa`. To check for your exact team IDs and legal names as well, pass `--deny-file /path/to/private-list.txt` with one value per line. Keep that file outside the checkout. The packager fixes ZIP member order, permissions and timestamps. Use the same Xcode, dependencies and icon catalog when comparing builds.
+
 1. From the Linux checkout, set `KHDAYS_MAC_HOST` to the SSH destination and run `tools/ios/sync.sh`. The default checkout on the Mac is `~/Developer/KHDAYS/src`; set `KHDAYS_MAC_DIR` to use another work directory. The sync includes the checked-out port changes and the pinned decompilation.
 2. From that checkout **on the Mac**, run `tools/ios/mac/build.sh iphonesimulator`, then `tools/ios/mac/build.sh iphoneos`. Each builds arm64. With the Xcode Metal toolchain installed, both also compile the bundled shader libraries for their SDK.
 3. Set `SIM_UDID` to the dedicated simulator identifier from `xcrun simctl list devices available` and run `xcrun simctl bootstatus "$SIM_UDID" -b`. This boots the simulator headlessly. For a launch diagnostic, set `ROM` to the local EU cartridge path and run `tools/ios/mac/sim_run.sh`. The simulator's Metal capabilities prevent a title run. Use the physical device for playback.

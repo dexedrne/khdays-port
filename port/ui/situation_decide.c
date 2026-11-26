@@ -18,6 +18,7 @@ enum {
     SCENE_ENDING_SAVE = 9,
     SCENE_MONOLOGUE = 10,
     SCENE_OPENING = 11,
+    SCENE_CONNECTION_ERROR = 12,
     SCENE_CAMP = 19
 };
 
@@ -205,6 +206,9 @@ static uint32_t states_of(const KhdaysSituationInputs *in, int scene)
 {
     uint32_t s = 0;
 #define ST(n) (1u << KHDAYS_ST_##n)
+    if (in->scene == SCENE_CONNECTION_ERROR) {
+        s |= ST(CONNECTION_ERROR);
+    }
     if (in->scene == SCENE_ROOM_REVIEW || in->scene == SCENE_ENDING_SAVE) {
         s |= ST(REVIEW_OR_SAVE);
     }

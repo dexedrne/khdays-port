@@ -25,44 +25,21 @@ game code is the original's, readable and moddable; the platform layer is new.
 AI-assisted coding tools were used to help make this possible.
 
 
-## iPhone and iPad (work in progress)
+## 358/2 Days on iPhone and iPad
 
-This branch adds an iOS build: SDL for iOS, one screen as on the PC, DualSense / Switch Pro / MFi controllers, and on-screen keys when no controller is connected. You still need your own European copy of the game; put it in the app's Documents folder as `Kh358.nds`. Build steps are in [tools/ios/MAC-STEPS.md](tools/ios/MAC-STEPS.md). The picture follows the phone as it is turned, upright or lying, folded or unfolded, without a restart: the game and the movies cover the display in both orientations (the 4:3 picture scaled to cover, its sides cut when the display is narrower; `[video] picture = fit` centres it whole instead), one screen only -- the DS's lower screen is never shown below the picture upright, only over it on demand (touch-pad click / Capture / Minus). The game's own two-screen menus (the camp/pause menu, the shop, a mission's results) are fitted whole upright, since covering a portrait display would cut their list; their lower screen is the same on-demand view. Settings → Video → **Camera: wider** (100 to 160, 115 at first) widens the game's 3D field of view, the camera further from Roxas; the HUD, menus and touch keys stay where they are. The Linux tests play it with emulated controllers from the title into the first field and turn the window while it runs; the phone checks still to do are listed in MAC-STEPS.md.
+The native Days port on one screen, upright or sideways. Play with touch controls, a DualSense or a Switch Pro controller. It targets 60 fps and up to 120 fps on supported displays. You can add your own HD cutscenes.
 
-**One screen.** The phone shows the port's one-screen picture (below, "The field on one screen"), as wide as its screen, folded or unfolded: the field with the game's HUD laid out over it (the map at the top right, the mission's panel at the top left, the command deck and the party at the bottom), each menu, tutorial and list as large as the picture allows. The DS's two screens stacked or side by side remain under Settings → Apps → 358/2 Days → Screen layout.
+**Install the unsigned IPA**
 
-**The lower-screen view.** The touch pad's click (DualSense) or Capture (Switch Pro) shows the DS's lower screen whole, over the picture, and puts it away again: the full map with the area's and the day's names, and anything else the game draws there. The game goes on behind it. `lower_view = inset` in `[video]` of `saves/settings.ini` shows it smaller at the right instead, the field seen beside it. A finger on the view is the stylus. A controller with neither a touch pad nor Capture gives the view on Minus / Back (the log says so when it connects), and has no SELECT.
+1. Import `khdays-unsigned.ipa` into your iOS sideloading app. Have it sign and install the app with your own account.
+2. In Files, open the 358/2 Days folder under On My iPhone or On My iPad. Put your European game dump there as `Kh358.nds`, then launch the game.
+3. For HD movies, put your `hd*.mp4` files in `data/cutscenes/cinematics/` inside that folder.
 
-Settings → Video → On-screen controls has Auto (hide with a pad), On and Off. Tap the Settings touch key or use three fingers to open Settings or go back, swipe to scroll and tap a value to change it.
+Touch controls appear when you have no controller connected. Click the DualSense touch pad or press Capture on Switch Pro to see the lower screen. Tap Settings or press L3 for video and control options.
 
-**Controller.** The phone starts with the Kingdom Hearts II layout (below), with positional DualSense buttons and printed Nintendo face-button labels; Settings (PS / Home, or L3) changes it.
+To build the IPA on a Mac, run `tools/ios/build-unsigned-ipa.sh` from this checkout. The file lands in `../build/iphoneos/khdays-unsigned.ipa`. [Build requirements](tools/ios/MAC-STEPS.md)
 
-| DualSense | Switch Pro | DS | In a field | In menus and dialogs |
-|---|---|---|---|---|
-| Cross (bottom) | A | A | attack; the selected command | confirm |
-| Circle (right) | B | B | jump | back |
-| Triangle (top) | X | X | next command of the deck; with L1, a shortcut | the page's own (lists) |
-| Square (left) | Y | Y | guard and dodge roll, once their panels are equipped; with L1, a shortcut | the page's own |
-| L1 | L | L | held with a face button: its shortcut | previous tab or world |
-| R1 | R | lock-on (the DS's double R press, made for you) | lock on, let go | DS R: next tab or world |
-| R2 | ZR | next target (a single DS R press) | the next target | DS R |
-| L2 | ZL | previous target | the previous target (Controls: Type B) | DS L |
-| R3 | right stick's click | R | the camera behind Roxas; held, the chase camera on or off | DS R |
-| left stick | left stick | D-pad | move, in the stick's exact direction; pushed lightly, walk | cursor |
-| right stick | right stick | (the DS's touch-screen drag) | turn and tilt the camera | -- |
-| D-pad | D-pad | X with a direction | the command deck | cursor |
-| Options | + | START | the menu (the pause in Mission Mode); skips a movie | START; closes a tutorial |
-| Create | - | SELECT | the look view | SELECT |
-| touch pad's click | Capture | -- | the lower-screen view | the lower-screen view |
-| PS, L3 | Home, L3 | -- | the port's settings | the port's settings |
-
-The game's own tutorials and prompts still draw the DS's button names: where one says A, press Cross (A on a Switch Pro), and so on down the table's third column.
-
-**Controllers coming and going.** A controller can be connected at any time. With two connected, the one whose button is pressed while the other holds nothing plays from then on. When the playing controller goes away and no other is connected (its battery, out of reach), the game waits, its sound stopped, until one connects or the screen is touched; what a controller holds as it connects, and what is held when the app comes back to the front, only counts once let go.
-
-**Touch.** Without a controller the screen shows keys for the DS's buttons, a pad to move at the bottom left, and a Screen key for the lower-screen view. They are a fallback: there is no camera stick and no lock-on key.
-
-**Thanks** to [sonofskywalker3](https://github.com/sonofskywalker3), whose work on this port helped the iPhone version a lot: the performance and one-screen improvements he contributed upstream, and his Android port ([khdays-358-android](https://github.com/sonofskywalker3/khdays-358-android)), a reference for running the port on a phone. From that port's beta 13 (2026-11-24) came two of this version's changes: the lower-screen pages (a tutorial's, the load menu's, a world list's, a mission's) drawn at the size they are shown at, their text sharp, and the session log's line every 20 seconds of play (pictures a second, the game's speed, the scales and settings drawn with). From its "Subtitle size" (his `57de3c4`, 2026-10-22) came the way a bigger line is drawn: it grows about its middle and its foot and stays within the picture -- on the phone held upright this version sets the size itself (the phone's own text, the mission panel's) instead of a setting. From [Yokimitsuro's khdays-port](https://github.com/Yokimitsuro/khdays-port) development branch came the fix that far-away enemies move every frame (the DS updated them every second, third or fourth frame; `KHDAYS_DS_ENEMY_UPDATES=1` brings that back).
+Thanks to [sonofskywalker3](https://github.com/sonofskywalker3) for the upstream performance and single-screen work. His [Android port](https://github.com/sonofskywalker3/khdays-358-android) contributed sharper lower-screen pages, the 20-second performance log and subtitle placement. The fix that lets distant enemies move every frame comes from [Yokimitsuro’s development branch](https://github.com/Yokimitsuro/khdays-port/tree/development).
 
 **App icon:** use the [KH Melon Mix](https://github.com/vitor251093/KHMelonMix) logo. Save it as a PNG, run `python3 tools/ios/make_icon.py logo.png ../my-icon/Assets.xcassets`, then build with `ICON_CATALOG=$PWD/../my-icon/Assets.xcassets`. The repository's own icon is only a placeholder.
 

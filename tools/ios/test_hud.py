@@ -39,7 +39,7 @@ from test_rotate import CONSOLE_L, CONSOLE_P, FOLDED_L, FOLDED_P, UNFOLDED_L, UN
 VISIBLE = re.compile(r"^picture (\d+): visible safe area (-?\d+),(-?\d+) to (-?\d+),(-?\d+) \(window pixels, (\d+) "
                      r"clear of the edges\); (\d+) HUD pieces, (\d+) overlays$")
 PIECE = re.compile(r"^picture (\d+): (hud piece|overlay) (.+) at (-?\d+),(-?\d+) to (-?\d+),(-?\d+), (inside|OUTSIDE)$")
-LAYOUT = re.compile(r"^picture (\d+): layout (portrait|landscape) .* lower view (none|below the picture|over the picture) "
+LAYOUT = re.compile(r"^picture (\d+): layout (portrait|landscape) .* lower view (none|below the picture|over the picture|below the upper screen) "
                     r"(-?\d+),(-?\d+) (\d+)x(\d+),")
 HEADER = re.compile(r"^picture (\d+) \(game frame \d+, scene \d+\): window (\d+)x(\d+),")
 
@@ -195,8 +195,12 @@ def title_case(exe, rom, out):
         r = following[0]
         check_report(c, r, what, shape, table=table, corner=34)
         names = [p[1] for p in r["pieces"] if p[0] == "hud piece"]
-        c.check(f"{what}: the title's small menu (the lower screen) is a piece", any(n.startswith("lower 0,0 256x192") for n in names),
-                " | ".join(names))
+        if shape[0][1] > shape[0][0]:
+            layout = r["layout"]
+            c.check(f"{what}: the lower title menu is visible below the logo",
+                    layout and layout[0] == r["n"] and layout[2] == "below the upper screen" and layout[3][2] > 0)
+        else:
+            c.check(f"{what}: the lower title menu is a HUD piece", "lower 0,0 256x192" in names, " | ".join(names))
     c.check("every report the script asked for came", len(asked) == len(plan), f"{len(asked)} of {len(plan)}")
     if out is not None:
         (out / "title").mkdir(parents=True, exist_ok=True)
@@ -213,7 +217,7 @@ def main():
     parser.add_argument("--only", choices=("field", "title"))
     parser.add_argument("--out", type=Path, help="where to keep the console and pictures (none by default)")
     args = parser.parse_args()
-    exe, rom = Path(args.exe), Path(args.rom)
+    exe, rom = Path(args.exe).resolve(), Path(args.rom).resolve()
     if not rom.is_file():
         print(f"no cartridge at {rom}: skipped")
         return 77

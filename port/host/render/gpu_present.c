@@ -417,6 +417,10 @@ static int side_by_side(void)
  * whole inside the safe area; movie_picture the same for the movies. */
 static int fill_now(void)
 {
+    /* The connection prompt spans the upper screen, including both outer text margins. */
+    if ((khdays_onescreen_states() & (1u << KHDAYS_ST_CONNECTION_ERROR)) && khdays_mobile_portrait(window)) {
+        return 0;
+    }
     return video.one_screen && (khdays_onescreen_scene() == KHDAYS_SIT_MOVIE ? !video.movies_fit : !video.picture_fit);
 }
 

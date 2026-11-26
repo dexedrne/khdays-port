@@ -3,14 +3,9 @@
 Runs the test build (CMake's KHDAYS_MOBILE_TEST) with the real window and graphics-card path on SDL's
 hidden "offscreen" video driver and the CPU Vulkan driver (lavapipe), at the foldable phone's window
 sizes and layouts with safe-area margins, no settings file, no save and no input, and reads the window's
-own picture reports (host/app/window.c) at picture 300 (the title).
-
-Single screen (the phone's default) FILLS the window (the owner's rule, 2026-11-21): what is lit must be
-the whole window, edge to edge, under the unsafe margins too -- give or take FILL_SLACK pixels of
-rounding -- and the layout line must say how the picture covers it. Round 9 (the owner: a single screen,
-no bottom screen below the picture) lays portrait out exactly as landscape: the 4:3 game picture is
-scaled to cover the window, its sides cut, centred -- no lower screen under it. The two-screen layouts
-(stacked, side by side) keep the old fit: lit inside the safe area.
+own picture report once the root title menu appears. The landscape single-screen title fills the window.
+In portrait the title fits both DS screens so the menu is visible. The explicit two-screen layouts
+also fit inside the safe area.
 """
 import argparse
 import os
@@ -51,7 +46,7 @@ LAVAPIPE = Path("/usr/share/vulkan/icd.d/lvp_icd.json")
 
 def run(exe, rom, name, size, layout, margins, least, settings=None, want_2d=0):
     env = dict(os.environ, KHDAYS_ROM=str(rom), SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="offscreen",
-               KHDAYS_TEST_WINDOW="1", KHDAYS_NET_SERVER="", KHDAYS_MOBILE_WINDOW=f"{size[0]}x{size[1]}",
+               KHDAYS_TEST_WINDOW="1", KHDAYS_NET_SERVER="", KHDAYS_PAD_SCRIPT="t 180!report", KHDAYS_MOBILE_WINDOW=f"{size[0]}x{size[1]}",
                KHDAYS_MOBILE_LAYOUT=str(layout), KHDAYS_MOBILE_INSETS=",".join(map(str, margins)),
                VK_DRIVER_FILES=str(LAVAPIPE))
     env.pop("KHDAYS_HEADLESS", None)
@@ -63,6 +58,7 @@ def run(exe, rom, name, size, layout, margins, least, settings=None, want_2d=0):
         with log.open("wb") as out, log.open("rb") as reader:
             game = subprocess.Popen([exe], cwd=work, env=env, stdout=out, stderr=subprocess.STDOUT)
             drawn, filled, scales2d, capped = {}, {}, {}, {}
+            requested = False
             try:
                 deadline = time.monotonic() + 420  # (upright, covering: the 3D and 2D at 15x on the CPU card)
                 while time.monotonic() < deadline:
@@ -73,6 +69,8 @@ def run(exe, rom, name, size, layout, margins, least, settings=None, want_2d=0):
                         reader.seek(reader.tell() - len(line))
                         time.sleep(0.05)
                         continue
+                    if line.startswith(b"pad script: frame ") and b"!report" in line:
+                        requested = True
                     how = DRAWN.match(line)
                     if how:
                         drawn[int(how[1])] = how[2].decode()
@@ -86,12 +84,18 @@ def run(exe, rom, name, size, layout, margins, least, settings=None, want_2d=0):
                     if cap:
                         capped[(int(cap[1]), int(cap[2]))] = True
                     lit = LIT.match(line)
-                    if not lit or int(lit[1]) < 300:
+                    if not lit or not requested:
                         continue
                     share = float(lit[4])
                     x0, y0, x1, y1 = (int(lit[n]) for n in range(5, 9))
                     way = drawn.get(int(lit[1]), "?")
-                    if layout == 2:
+                    if layout == 2 and size[1] > size[0]:
+                        # The title menu occupies the lower DS screen in the portrait composition.
+                        placed = (way == "the two menu screens stacked" and x0 >= margins[0] - 4 and
+                                  y0 >= margins[1] - 4 and x1 <= size[0] - margins[2] + 4 and
+                                  y1 <= size[1] - margins[3] + 4)
+                        how = "portrait title with lower menu"
+                    elif layout == 2:
                         # filled: lit from edge to edge, the one-screen picture, the console says how it covers
                         placed = (x0 <= FILL_SLACK and y0 <= FILL_SLACK and x1 >= size[0] - 1 - FILL_SLACK and
                                   y1 >= size[1] - 1 - FILL_SLACK)
@@ -117,7 +121,7 @@ def run(exe, rom, name, size, layout, margins, least, settings=None, want_2d=0):
             finally:
                 game.kill()
                 game.wait()
-        print(f"{name}: no picture 300 was reported", file=sys.stderr)
+        print(f"{name}: no title picture was reported", file=sys.stderr)
         sys.stderr.write(log.read_bytes()[-3000:].decode(errors="replace"))
         return False
 

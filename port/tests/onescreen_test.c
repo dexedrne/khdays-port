@@ -360,6 +360,7 @@ static void test_portrait_menus(void)
             khdays_situation_decide(&frame, &s);
             khdays_composition_for(&s, 256, &comp);
             CHECK((comp.screens == KHDAYS_SCREENS_STACKED) == (upright && in.scene != 12));
+            CHECK(!!(s.states & (1u << KHDAYS_ST_CONNECTION_ERROR)) == (in.scene == 12));
         }
     }
     khdays_composition_set_upright(0);

@@ -117,7 +117,7 @@ def play(exe, rom, script, shape, seconds, extra=(), settings=None, pictures=Non
 HEADER = re.compile(r"^picture (\d+) \(game frame \d+, scene \d+\): window (\d+)x(\d+), .*; drawn as ([^;]+); "
                     r"(\d+) columns, .* logical (\d+)x(\d+) in output")
 LAYOUT = re.compile(r"^picture (\d+): layout (portrait|landscape) \(safe area (\d+)x(\d+) pixels\), "
-                    r"game picture (-?\d+),(-?\d+) (\d+)x(\d+), lower view (none|below the picture|over the picture) "
+                    r"game picture (-?\d+),(-?\d+) (\d+)x(\d+), lower view (none|below the picture|over the picture|below the upper screen) "
                     r"(-?\d+),(-?\d+) (\d+)x(\d+), stylus (-?\d+),(-?\d+) (\d+)x(\d+) \(window pixels\); (.*)$")
 LIT = re.compile(r"^picture (\d+): (\d+)x(\d+) read back, ([\d.]+)% lit, within (\d+),(\d+) to (\d+),(\d+),")
 SAVED = re.compile(r"^picture (\d+): saved to (\S+)")
@@ -207,6 +207,14 @@ def check_shape(c, lines, what, shape, at, view, least, one_picture, inset=False
     c.check(f"{what}: the console says {'portrait' if upright else 'landscape'}",
             r.orientation == ("portrait" if upright else "landscape"), r.orientation)
     c.check(f"{what}: at least {least}% is lit", r.share >= least, detail)
+    if view == "stacked":
+        px, py, pw, ph = r.picture
+        c.check(f"{what}: both title screens fit upright", upright and r.way == "the two menu screens stacked"
+                and r.fill.startswith("fit: 256x384") and inside(r.picture, safe, slack)
+                and inside(r.view, safe, slack) and abs(pw * 3 - ph * 4) <= 8, detail)
+        c.check(f"{what}: the lower title menu receives touches", r.view_where == "below the upper screen"
+                and r.view == (px, py + ph, pw, ph) and r.stylus == r.view, detail)
+        return r.at
     edges = (r.box[0] <= FILL_SLACK and r.box[1] <= FILL_SLACK and r.box[2] >= w - 1 - FILL_SLACK and
              r.box[3] >= h - 1 - FILL_SLACK)
     if black_edges is None:
@@ -329,7 +337,8 @@ def title_case(exe, rom, pictures):
              "the phone console's window lying", "the phone console's window upright", "unfolded upright again",
              "unfolded lying at the end"]
     for name, shape in zip(names, order):
-        at = check_shape(c, c.lines, name, shape, at, None, 30.0, True)
+        view = "stacked" if shape[0][1] > shape[0][0] else None
+        at = check_shape(c, c.lines, name, shape, at, view, 30.0, True)
     # the lower-screen view on the title: its whole lower screen (the menu) over the picture
     at = check_shape(c, c.lines, "unfolded lying, the view on", order[-1], at, "over", 30.0, True)
     asked = max((i for i in range(min(at, len(c.lines) - 1) + 1) if re.match(r"pad script: .* !report", c.lines[i])), default=0)
