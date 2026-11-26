@@ -354,6 +354,10 @@ screens upper
 brightness own
 shape upper at centre scale cover
 stop
+[title if upright]
+screens stacked
+brightness halves
+stop
 [title if phone]
 screens upper
 brightness own
@@ -404,8 +408,16 @@ stop
 # shop's (the moogle and the money, the menu) and a mission's results (the
 # points, the rewards): the two screens side by side, each with its
 # brightness (the maintainer's choice from the pictures, 2026-10-14).
+[camp-menu if upright]
+screens stacked
+brightness halves
+stop
 [camp-menu]
 screens side-by-side
+brightness halves
+stop
+[shop if upright]
+screens stacked
 brightness halves
 stop
 [shop]
@@ -459,6 +471,10 @@ screens upper
 brightness upper
 shape upper at centre scale fixed(1)
 stop
+[game-over if upright]
+screens stacked
+brightness halves
+stop
 [game-over if phone]
 screens upper
 brightness upper
@@ -475,6 +491,10 @@ stop
 # The credits (ov011's staff roll, which runs up both screens; its END picture
 # over both): the two screens side by side, each with its brightness (the
 # maintainer's choice from the pictures of the Theater's ending, 2026-10-15).
+[the-end if upright]
+screens stacked
+brightness halves
+stop
 [the-end]
 screens side-by-side
 brightness halves
@@ -517,5 +537,9 @@ stop
 # ----------------------------------------------------------------------------
 # A screen no section names: the port's common rule, the screens that show
 # something, whole, as large as the picture allows.
+[unknown if upright review-or-save]
+screens stacked
+brightness halves
+stop
 [unknown]
 menu

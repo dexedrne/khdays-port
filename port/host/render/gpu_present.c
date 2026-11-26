@@ -2491,7 +2491,16 @@ static void present_now(const KhdaysFramePackage *p, int first)
         const int blend_frame = khdays_gfx_render_capture_frame(p);
         const int can_raster = raster_ready && !(port2d_mode == 2 && n == 1 && columns_now() == W) &&
                                n != refused_scale && (p->wants & KHDAYS_WANT_3D) && (p->info[0].is3d || blend_frame);
-        const int n2d = scale2d_now(n);
+        int n2d = scale2d_now(n);
+#ifdef KHDAYS_MOBILE
+        if (video.one_screen && one_kind == KHDAYS_SCREENS_STACKED && khdays_mobile_portrait(window) &&
+            lower_whole_wanted()) {
+            int w, h;
+            picture_area(&w, &h);
+            const float scale = SDL_min((float)w / W, (float)h / (2 * H));
+            n2d = SDL_max(n2d, SDL_min(LOWER_SCALE_MOST, (int)SDL_ceilf(scale)));
+        }
+#endif
         khdays_gpu_hd_next_frame(); /* (what the last picture drew may leave the card) */
         /* the 3D coarser than the 2D (an internal resolution below the window's): the HUD's polygons (the
          * command menu) drawn apart at the 2D's scale, as sharp as the rest of the HUD */
@@ -3226,6 +3235,29 @@ static void draw_screens(void)
         khdays_movie_subtitles_release();
     }
 #ifdef KHDAYS_MOBILE
+    /* Menu pages use both finished DS textures so the upper model and its 2D share their native priority. */
+    if (port2d_drawn && video.one_screen && one_kind == KHDAYS_SCREENS_STACKED && khdays_mobile_portrait(window)) {
+        present_size_as(W, 2 * H, 0);
+        for (int i = 0; i < 2; ++i) {
+            int width;
+            SDL_Texture *texture = screen_texture(i ? !port2d_upper : port2d_upper, &width);
+            if (texture != NULL) {
+                const SDL_FRect from = ds_columns(texture, width), at = {0, i * H, W, H};
+                SDL_SetTextureScaleMode(texture, mode_for(texture, W, H));
+                SDL_RenderTexture(renderer, texture, &from, &at);
+                if (i) {
+                    stylus_rect = lower_view_at = at;
+                    lower_view_shown = 1;
+                    view_where = "below the upper screen";
+                } else {
+                    picture_at = at;
+                }
+            }
+        }
+        draw_way = "the two menu screens stacked";
+        darken(1.0f - khdays_movie_hd_game_level());
+        return;
+    }
     if (fill_now() && one_drawn) {
         int made = 0, wl = 0;
         SDL_Texture *picture = khdays_gfx_render_picture(renderer, &made);

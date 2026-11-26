@@ -337,6 +337,34 @@ static void test_mission_review_upright(void)
     printf("mission review upright: PASS (the lower screen below the picture, the upper's above)\n");
 }
 
+/* Raw menus must keep the lower page even on a dark transition frame. */
+static void test_portrait_menus(void)
+{
+    const int pages[] = {KHDAYS_SIT_TITLE, KHDAYS_SIT_CAMP_MENU, KHDAYS_SIT_SHOP,
+                         KHDAYS_SIT_THE_END, KHDAYS_SIT_GAME_OVER};
+    KhdaysComposition comp;
+    mods_file = KHDAYS_PORT_COMPOSITIONS_FILE;
+    khdays_composition_load();
+    for (int upright = 0; upright <= 1; ++upright) {
+        khdays_composition_set_upright(upright);
+        for (size_t i = 0; i < sizeof(pages) / sizeof(pages[0]); ++i) {
+            KhdaysSituation s = {pages[i], 0};
+            khdays_composition_for(&s, 256, &comp);
+            CHECK((comp.screens == KHDAYS_SCREENS_STACKED) == upright);
+        }
+        const int scenes[] = {3, 9, 12};
+        for (size_t i = 0; i < sizeof(scenes) / sizeof(scenes[0]); ++i) {
+            KhdaysSituationInputs in = {.scene = scenes[i], .camp_screen = -2};
+            KhdaysSituationFrame frame = {.in = &in};
+            KhdaysSituation s = {0};
+            khdays_situation_decide(&frame, &s);
+            khdays_composition_for(&s, 256, &comp);
+            CHECK((comp.screens == KHDAYS_SCREENS_STACKED) == (upright && in.scene != 12));
+        }
+    }
+    khdays_composition_set_upright(0);
+}
+
 /* The field's mission panel and the upper screen's pieces under it, each way: lying down the panel's 248 dots
  * at 0.5 (124 picture dots) and the notices' piece at margin 29; held upright (round 16) the panel at the DS's
  * own size (248) and the piece under it at margin 52. */
@@ -2374,6 +2402,7 @@ int main(void)
     test_real_file();
     test_world_selector_upright();
     test_mission_review_upright();
+    test_portrait_menus();
     test_field_panel_upright();
     test_lower_page();
     test_field_hud_reference();
