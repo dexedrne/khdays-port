@@ -45,8 +45,11 @@ LAVAPIPE = Path("/usr/share/vulkan/icd.d/lvp_icd.json")
 
 
 def run(exe, rom, name, size, layout, margins, least, settings=None, want_2d=0):
+    # The explicit two-screen layouts do not collect the one-screen title-menu state.
+    report = "t 180!report" if layout == 2 else "s1 1400!report"
     env = dict(os.environ, KHDAYS_ROM=str(rom), SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="offscreen",
-               KHDAYS_TEST_WINDOW="1", KHDAYS_NET_SERVER="", KHDAYS_PAD_SCRIPT="t 180!report", KHDAYS_MOBILE_WINDOW=f"{size[0]}x{size[1]}",
+               KHDAYS_TEST_WINDOW="1", KHDAYS_NET_SERVER="", KHDAYS_PAD_SCRIPT=report,
+               KHDAYS_MOBILE_WINDOW=f"{size[0]}x{size[1]}",
                KHDAYS_MOBILE_LAYOUT=str(layout), KHDAYS_MOBILE_INSETS=",".join(map(str, margins)),
                VK_DRIVER_FILES=str(LAVAPIPE))
     env.pop("KHDAYS_HEADLESS", None)
