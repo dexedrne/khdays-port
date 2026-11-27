@@ -644,5 +644,10 @@ int khdays_input_touch(int *x, int *y)
         *y = script_touch_y;
         return 1;
     }
-    return khdays_host_touch(x, y);
+    if (snapshot.touching) {
+        *x = snapshot.touch_x;
+        *y = snapshot.touch_y;
+        return 1;
+    }
+    return 0;
 }

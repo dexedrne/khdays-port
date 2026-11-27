@@ -35,6 +35,8 @@ The native Days port on one screen, upright or sideways. Play with touch control
 2. In Files, open the 358/2 Days folder under On My iPhone or On My iPad. Put your European game dump there as `Kh358.nds`, then launch the game.
 3. For HD movies, put your `hd*.mp4` files in `data/cutscenes/cinematics/` inside that folder.
 
+Tap or drag the visible lower screen with one finger to use the DS stylus. You can hold a touch button or the movement stick with another finger.
+
 Touch controls appear when you have no controller connected. Click the DualSense touch pad or press Capture on Switch Pro to see the lower screen. Tap Settings or press L3 for video and control options.
 
 To build the IPA on a Mac, run `tools/ios/build-unsigned-ipa.sh` from this checkout. The file lands in `../build/iphoneos/khdays-unsigned.ipa`. [Build requirements](tools/ios/MAC-STEPS.md)
@@ -183,7 +185,7 @@ By default the game is played as on the DS.
   right. Any key or mouse button (left, middle, right, the side buttons X1 and
   X2, the wheel) can be bound to any action in Settings -> Controls; a notch of
   the wheel is a short press. The pointer hides over the game while its window
-  has the focus (the touch screen is not used).
+  has the focus.
 - **Gamepad** (Xbox, PlayStation, Switch Pro, Steam Deck, or any controller
   your system recognises as a gamepad): connect it whenever you like, even in
   the middle of a battle. The default desktop preset follows the DS's layout by *position*,

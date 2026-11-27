@@ -33,6 +33,7 @@ import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -65,7 +66,7 @@ def turn(frame, shape):
 
 
 def play(exe, rom, script, shape, seconds, extra=(), settings=None, pictures=None, videos=None, mod=None,
-         mods=None):
+         mods=None, save=None, game_input=None):
     """Runs the game until the script is done (and a moment more); returns its log's lines and status."""
     (w, h), margins = shape
     env = dict(os.environ, KHDAYS_ROM=str(rom), SDL_AUDIODRIVER="dummy", SDL_VIDEODRIVER="offscreen",
@@ -75,6 +76,8 @@ def play(exe, rom, script, shape, seconds, extra=(), settings=None, pictures=Non
     env.update(extra)
     for name in ("KHDAYS_HEADLESS", "KHDAYS_SETTINGS", "KHDAYS_INPUT", "KHDAYS_SHOT_WINDOW"):
         env.pop(name, None)
+    if game_input is not None:
+        env["KHDAYS_INPUT"] = game_input
     if pictures is not None:
         pictures.mkdir(parents=True, exist_ok=True)
         for old in pictures.glob("picture-*.png"):
@@ -84,6 +87,9 @@ def play(exe, rom, script, shape, seconds, extra=(), settings=None, pictures=Non
         if settings is not None:
             (Path(work) / "saves").mkdir()
             (Path(work) / "saves" / "settings.ini").write_text(settings)
+        if save is not None:
+            (Path(work) / "saves").mkdir(exist_ok=True)
+            shutil.copyfile(save, Path(work) / "saves/khdays.sav")
         for one in ([mod] if mod is not None else []) + list(mods or []):
             (Path(work) / "mods").mkdir(exist_ok=True)
             (Path(work) / "mods" / one.name).symlink_to(one, target_is_directory=True)

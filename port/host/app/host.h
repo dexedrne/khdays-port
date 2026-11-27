@@ -116,6 +116,7 @@ typedef struct KhdaysInputSnapshot {
     uint8_t walk_speed;        /* analog movement: percent of the game's speed when walking */
     uint16_t touch_x, touch_y; /* the stylus on the lower screen, in its pixels (the input scripts') */
     uint8_t touching;          /* 1 while the stylus is down */
+    uint8_t touch_lift;        /* normal finger-up, distinct from a cancelled gesture */
     int32_t mouse_x, mouse_y;  /* the mouse camera: the mouse's motion summed since the start, in its counts,
                                   right and up positive (the camera's inversions taken) */
     uint16_t mouse_speed;      /* the mouse camera: percent of MOUSE_COUNTS_A_FRAME (controls_hooks.c) */
@@ -139,10 +140,6 @@ void khdays_host_movement(int *x, int *y);
 
 /* KHDAYS_TRACE_LATENCY: the game sampled the pad at VBlank `vblank` (game thread). */
 void khdays_host_latency_sampled(uint32_t vblank);
-
-/* Where the mouse is held on the lower screen, in its pixels; returns 0 when
- * not touching. */
-int khdays_host_touch(int *x, int *y);
 
 /* Sound output: `count` stereo frames (left, right), from whichever thread
  * runs the sound bridge (the sound thread, or the game thread catching up;

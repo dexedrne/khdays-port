@@ -581,6 +581,31 @@ static struct {
     float dst[4]; /* its place in the picture, DS dots */
 } lower_page;
 
+/* Whole lower-screen pages embedded in the one-screen picture (title, tutorial, mission list).
+ * Small HUD cutouts and dim backdrops leave the floating controls available. */
+static SDL_FRect embedded_lower;
+static float embedded_round;
+
+static void find_embedded_lower(const KhdaysComposition *c)
+{
+    SDL_zero(embedded_lower);
+    for (int i = c->shape_count - 1; i >= 0; --i) {
+        const uint32_t *w = c->shapes[i].words;
+        float src[4], dst[4];
+        if ((w[KO_FLAGS] & (KOF_LOWER | KOF_IMAGE | KOF_DIM | KOF_3D)) != KOF_LOWER)
+            continue;
+        SDL_memcpy(src, w + KO_SRC_X, sizeof(src));
+        if (src[0] != 0 || src[1] != 0 || src[2] != W || src[3] != H)
+            continue;
+        SDL_memcpy(dst, w + KO_DST_X1, sizeof(dst));
+        embedded_lower = (SDL_FRect){dst[0], dst[1], dst[2] - dst[0], dst[3] - dst[1]};
+        embedded_round = 0;
+        if (w[KO_FLAGS] & KOF_ROUND)
+            SDL_memcpy(&embedded_round, w + KO_ROUND, sizeof(embedded_round));
+        return;
+    }
+}
+
 static int lower_whole_wanted(void)
 {
     static int wanted = -1;
@@ -2486,6 +2511,9 @@ static void present_now(const KhdaysFramePackage *p, int first)
                 khdays_raster3d_use_list(NULL, NULL);
                 return;
             }
+#ifdef KHDAYS_MOBILE
+            find_embedded_lower(&composition);
+#endif
         }
         /* a mod's tiles are drawn at full resolution even without 3D, or they would come out blurred */
         const int hd_tiles = has_hd_tiles(p);
@@ -2673,7 +2701,13 @@ float khdays_host_camera_zoom(void)
 
 #ifdef KHDAYS_MOBILE
 static int mobile_layout;
-static SDL_FRect stylus_rect;
+static SDL_FRect stylus_rect, embedded_at;
+
+static void place_embedded_lower(SDL_FRect picture, float scale)
+{
+    embedded_at = (SDL_FRect){picture.x + embedded_lower.x * scale, picture.y + embedded_lower.y * scale,
+                              embedded_lower.w * scale, embedded_lower.h * scale};
+}
 static bool drawing_mobile;
 /* Where the last picture drawn put the game's picture and the lower-screen view: in the logical
  * presentation as drawn, then (khdays_present_draw) in the window's pixels, for the report. */
@@ -3057,6 +3091,7 @@ static void draw_fill(SDL_Texture *pic, const SDL_FRect *from, int made, int com
         stylus_rect = (SDL_FRect){at.x + ((float)made - (float)W) / 2 * k, at.y, (float)W * k, (float)H * k};
     }
     if (composed) {
+        place_embedded_lower(at, k);
         float r[4];
         lower_view_shown = one_kind == KHDAYS_SCREENS_UPPER && khdays_composition_lower_view_rect(r);
         if (lower_view_shown) {
@@ -3210,6 +3245,7 @@ static void draw_screens(void)
     KhdaysScreenPlace lower_place = {0.0f, 0.0f, 0.0f, 0.0f}; /* the two screens' lower one, where drawn */
 #ifdef KHDAYS_MOBILE
     SDL_zero(stylus_rect);
+    SDL_zero(embedded_at);
     SDL_zero(picture_at);
     view_where = "none";
 #endif
@@ -3338,6 +3374,7 @@ static void draw_screens(void)
             const SDL_FRect at = {((float)columns - (float)made * k) / 2, ((float)H - (float)H * k) / 2,
                                   (float)made * k, (float)H * k};
             picture_at = at;
+            place_embedded_lower(at, k);
             if (one_kind == KHDAYS_SCREENS_LOWER) {
                 stylus_rect = (SDL_FRect){at.x + ((float)made - (float)W) / 2 * k, at.y, (float)W * k, (float)H * k};
             }
@@ -3547,6 +3584,7 @@ void khdays_present_draw(void)
 #ifdef KHDAYS_MOBILE
     drawing_mobile = false;
     khdays_mobile_stylus_rect(renderer, stylus_rect);
+    khdays_mobile_stylus_page(renderer, embedded_at, embedded_round);
     picture_px = to_pixels(picture_at);
     view_px = lower_view_shown ? to_pixels(lower_view_at) : (SDL_FRect){0, 0, 0, 0};
     stylus_px = to_pixels(stylus_rect);

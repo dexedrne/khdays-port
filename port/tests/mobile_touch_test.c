@@ -43,6 +43,21 @@ int main(void)
         if (held.actions != directions[i].menu || held.ds_buttons_field || held.move_x || held.move_y) return 1;
         if (finger(SDL_EVENT_FINGER_UP, 1, directions[i].x, directions[i].y, false)) return 1;
     }
+    /* The down key overlaps the lower screen. A separate pen can drag across that key. */
+    const unsigned down = 1u << KHDAYS_ACT_DOWN;
+    if (finger(SDL_EVENT_FINGER_DOWN, 1, 91, 197, false) != down) return 1;
+    KhdaysInputSnapshot pen = {0};
+    khdays_mobile_snapshot(&pen);
+    if (pen.touching) return 1;
+    if (finger(SDL_EVENT_FINGER_DOWN, 2, 256, 240, false) != down ||
+        finger(SDL_EVENT_FINGER_MOTION, 2, 90, 198, false) != down) return 1;
+    khdays_mobile_snapshot(&pen);
+    if (!pen.touching || pen.touch_x != 45 || pen.touch_y != 6 || pen.actions != KHDAYS_ACTION_MENU_DOWN) return 1;
+    if (finger(SDL_EVENT_FINGER_UP, 1, 91, 197, false)) return 1;
+    SDL_zero(pen);
+    khdays_mobile_snapshot(&pen);
+    if (!pen.touching || pen.actions || pen.touch_x != 45 || pen.touch_y != 6) return 1;
+    finger(SDL_EVENT_FINGER_UP, 2, 90, 198, false);
     /* Holding the deck direction must not consume the same direction from a separate movement finger. */
     finger(SDL_EVENT_FINGER_DOWN, 1, 145, 143, false);
     finger(SDL_EVENT_FINGER_DOWN, 2, 35, 310, false);
@@ -101,6 +116,43 @@ int main(void)
     if (!snapshot.touching || snapshot.touch_x != 60 || snapshot.touch_y != 18)
         return 1;
     khdays_mobile_reset();
+    /* The inset and full-size view can coexist. A second finger cannot move or inherit a drag. */
+    khdays_mobile_stylus_page(renderer, (SDL_FRect){96, 32, 64, 48}, 6);
+    finger(SDL_EVENT_FINGER_DOWN, 1, 224, 44, false);
+    finger(SDL_EVENT_FINGER_DOWN, 2, 120, 210, true);
+    SDL_zero(snapshot);
+    khdays_mobile_snapshot(&snapshot);
+    if (!snapshot.touching || snapshot.touch_x != 64 || snapshot.touch_y != 48)
+        return 1;
+    finger(SDL_EVENT_FINGER_MOTION, 1, 256, 56, false);
+    SDL_zero(snapshot);
+    khdays_mobile_snapshot(&snapshot);
+    if (!snapshot.touching || snapshot.touch_x != 128 || snapshot.touch_y != 96)
+        return 1;
+    finger(SDL_EVENT_FINGER_UP, 1, 256, 56, false);
+    finger(SDL_EVENT_FINGER_MOTION, 2, 130, 215, true);
+    SDL_zero(snapshot);
+    khdays_mobile_snapshot(&snapshot);
+    if (snapshot.touching)
+        return 1;
+    finger(SDL_EVENT_FINGER_DOWN, 3, 192, 32, true);
+    SDL_zero(snapshot);
+    khdays_mobile_snapshot(&snapshot);
+    if (snapshot.touching)
+        return 1;
+    khdays_mobile_stylus_page(renderer, (SDL_FRect){0}, 0);
+    khdays_mobile_reset();
+    /* Fill crops 96 logical rows from each end of this presentation. */
+    SDL_SetRenderLogicalPresentation(renderer, 256, 384, SDL_LOGICAL_PRESENTATION_OVERSCAN);
+    khdays_mobile_stylus_rect(renderer, (SDL_FRect){16, 160, 128, 96});
+    finger(SDL_EVENT_FINGER_DOWN, 4, 96, 176, true);
+    SDL_zero(snapshot);
+    khdays_mobile_snapshot(&snapshot);
+    if (!snapshot.touching || snapshot.touch_x != 64 || snapshot.touch_y != 48)
+        return 1;
+    khdays_mobile_reset();
+    SDL_SetRenderLogicalPresentation(renderer, 256, 384, SDL_LOGICAL_PRESENTATION_STRETCH);
+    khdays_mobile_stylus_rect(renderer, (SDL_FRect){0, 192, 256, 192});
     /* a turned phone (khdays_mobile_relaid): a held key stays held and the stick keeps its direction,
      * also when its finger next reports from a different place (the turned window's coordinates); a
      * finger that was the stylus is let go */

@@ -3,14 +3,22 @@
 #include "devices.h"
 #include <stdio.h>
 
-static SDL_FRect window_stylus;
+static SDL_FRect window_stylus, window_page;
+static float page_round;
 static bool stylus_point(float x, float y, float *sx, float *sy)
 {
     const SDL_FPoint p = {x, y};
-    if (!SDL_PointInRectFloat(&p, &window_stylus))
+    const bool page = window_stylus.w <= 0 || window_stylus.h <= 0 || !SDL_PointInRectFloat(&p, &window_stylus);
+    const SDL_FRect *at = page ? &window_page : &window_stylus;
+    if (at->w <= 0 || at->h <= 0 || !SDL_PointInRectFloat(&p, at))
         return false;
-    *sx = (x - window_stylus.x) * 256 / window_stylus.w;
-    *sy = (y - window_stylus.y) * 192 / window_stylus.h;
+    *sx = SDL_min(255.f, (x - at->x) * 256 / at->w);
+    *sy = SDL_min(191.f, (y - at->y) * 192 / at->h);
+    if (page && page_round > 0) {
+        float dx = SDL_max(0.f, page_round - SDL_min(*sx, 256 - *sx));
+        float dy = SDL_max(0.f, page_round - SDL_min(*sy, 192 - *sy));
+        return dx*dx + dy*dy <= page_round*page_round;
+    }
     return true;
 }
 
@@ -245,17 +253,29 @@ void khdays_mobile_stylus_window(SDL_FRect *at)
     *at = window_stylus;
 }
 
-void khdays_mobile_stylus_rect(SDL_Renderer *renderer, SDL_FRect stylus_rect)
+static SDL_FRect window_rect(SDL_Renderer *renderer, SDL_FRect stylus_rect)
 {
-    SDL_zero(window_stylus);
+    SDL_FRect at = {0};
     if (stylus_rect.w > 0 && stylus_rect.h > 0) {
         float right, bottom;
-        SDL_RenderCoordinatesToWindow(renderer, stylus_rect.x, stylus_rect.y, &window_stylus.x, &window_stylus.y);
+        SDL_RenderCoordinatesToWindow(renderer, stylus_rect.x, stylus_rect.y, &at.x, &at.y);
         SDL_RenderCoordinatesToWindow(renderer, stylus_rect.x + stylus_rect.w, stylus_rect.y + stylus_rect.h, &right,
                                       &bottom);
-        window_stylus.w = right - window_stylus.x;
-        window_stylus.h = bottom - window_stylus.y;
+        at.w = right - at.x;
+        at.h = bottom - at.y;
     }
+    return at;
+}
+
+void khdays_mobile_stylus_rect(SDL_Renderer *renderer, SDL_FRect rect)
+{
+    window_stylus = window_rect(renderer, rect);
+}
+
+void khdays_mobile_stylus_page(SDL_Renderer *renderer, SDL_FRect rect, float radius)
+{
+    window_page = window_rect(renderer, rect);
+    page_round = radius;
 }
 
 enum { VIEW_KEY = -1, SETTINGS_KEY = -2 };
@@ -286,6 +306,7 @@ static struct Finger {
     bool rehome; /* the stick's: the window was laid out anew, its home follows the finger's next place */
 } fingers[10];
 static float size;
+static bool stylus_lift;
 
 static SDL_FRect button_rect(const SDL_Rect *safe, int i)
 {
@@ -427,6 +448,7 @@ void khdays_mobile_draw(SDL_Renderer *r)
 void khdays_mobile_reset(void)
 {
     SDL_zero(fingers);
+    stylus_lift = false;
 }
 
 void khdays_mobile_relaid(void)
@@ -474,15 +496,19 @@ void khdays_mobile_finger(const SDL_Event *e, SDL_Renderer *r, bool keys_visible
             if (control == BETWEEN_KEYS) {
                 const SDL_FRect zone = stick_zone(&safe);
                 SDL_FRect inside = {(float)safe.x, (float)safe.y, (float)safe.w, (float)safe.h};
+                float sx, sy;
                 control = STYLUS;
                 if (SDL_PointInRectFloat(&p, &zone)) control = STICK;
-                else if (SDL_PointInRectFloat(&p, &inside) && !SDL_PointInRectFloat(&p, &window_stylus))
+                else if (SDL_PointInRectFloat(&p, &inside) && !stylus_point(p.x, p.y, &sx, &sy))
                     control = p.x < safe.x + safe.w/2.f ? STICK : CAMERA;
                 if (control == STICK || control == CAMERA)
                     for (int i = 0; i < 10; ++i)
                         if (fingers[i].held && fingers[i].control == control) return;
             }
         }
+        if (control == STYLUS)
+            for (int i = 0; i < 10; ++i)
+                if (fingers[i].held && fingers[i].control == STYLUS) return;
         *f = (struct Finger){true, e->tfinger.fingerID, control, p.x, p.y, p.x, p.y};
         if (control >= 0 && buttons[control].action == VIEW_KEY) {
             khdays_devices_request_lower_view();
@@ -490,6 +516,7 @@ void khdays_mobile_finger(const SDL_Event *e, SDL_Renderer *r, bool keys_visible
     } else if (!f->held || f->id != e->tfinger.fingerID)
         return;
     if (e->type == SDL_EVENT_FINGER_UP || e->type == SDL_EVENT_FINGER_CANCELED) {
+        stylus_lift = f->control == STYLUS && e->type == SDL_EVENT_FINGER_UP;
         f->held = false;
         return;
     }
@@ -521,10 +548,11 @@ void khdays_mobile_finger(const SDL_Event *e, SDL_Renderer *r, bool keys_visible
         if (said < 40) {
             ++said;
             if (f->held) {
+                const SDL_FRect at = SDL_PointInRectFloat(&p, &window_stylus) ? window_stylus : window_page;
                 SDL_Log("touch: a finger at %.0f,%.0f (window points) is the stylus at DS %.1f,%.1f (lower screen at "
                         "%.0f,%.0f %.0fx%.0f)",
-                        (double)p.x, (double)p.y, (double)f->x, (double)f->y, (double)window_stylus.x,
-                        (double)window_stylus.y, (double)window_stylus.w, (double)window_stylus.h);
+                        (double)p.x, (double)p.y, (double)f->x, (double)f->y, (double)at.x,
+                        (double)at.y, (double)at.w, (double)at.h);
             } else {
                 SDL_Log("touch: a finger at %.0f,%.0f (window points) is off the lower screen", (double)p.x, (double)p.y);
             }
@@ -534,6 +562,8 @@ void khdays_mobile_finger(const SDL_Event *e, SDL_Renderer *r, bool keys_visible
 
 void khdays_mobile_snapshot(KhdaysInputSnapshot *out)
 {
+    out->touch_lift = stylus_lift;
+    stylus_lift = false;
     unsigned bits = 0, menu_bits = 0;
     for (int i = 0; i < 10; ++i) {
         const struct Finger *f = &fingers[i];
