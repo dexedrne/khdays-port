@@ -12,7 +12,7 @@ For an unsigned release, run `tools/ios/build-unsigned-ipa.sh` on the Mac. It bu
 6. For the owner's videos, set `VIDEOS` to their folder outside the checkout and run `tools/ios/mac/device_videos.sh`. Put the HD pack in Documents/mods/HD PACK and subtitles and cinematics under Documents/data/cutscenes.
 7. Run `tools/ios/mac/device_movie_test.sh` for a scripted New Game opening. The script backs up the current save on the paired Mac, selects a fresh save folder for this launch, watches for hd802 open/start/end and compares the owner's save afterward. Ordinary launches continue to read Documents/khdays-env.txt. To capture normal play again, run `tools/ios/mac/device_log.sh 120`.
 8. On Switch Pro, press printed A, B, X and Y once each and read the four `KHDAYS pad log` lines. Each printed label should match its DS action. On DualSense, Cross, Circle, Triangle and Square should report a, b, x and y.
-9. In Settings → Video, check On-screen controls in each mode. Auto hides with either pad, On keeps the keys usable alongside it, and Off keeps them hidden after disconnect. Relaunch to verify persistence. Tap Settings on the touch overlay, or use three fingers to open Settings and go back. Swipe the list and tap either half of a choice to change it.
+9. In Settings → Video, check On-screen controls in each mode. Auto hides with either pad, On keeps the keys usable alongside it, and Off keeps them hidden after disconnect. Relaunch to verify persistence. Tap Settings on the touch overlay. With the overlay hidden, three fingers open Settings. Three fingers also go back inside Settings. Swipe the list and tap either half of a choice to change it.
 
 ## Phone checklist: Rotation
 

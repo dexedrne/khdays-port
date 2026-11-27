@@ -193,6 +193,7 @@ typedef struct KhdaysVideo {
     int picture_fit;   /* the phone's single screen ([video] picture): 0 fill -- the game's picture over the whole
                         * display, edge to edge, covering it where it cannot take the display's shape -- or 1 fit,
                         * whole inside the safe area */
+    int touch_size, touch_opacity; /* percent */
     int touch_controls; /* 0 auto, 1 on, 2 off */
     int movies_fit;    /* the same for the movies ([video] movie_picture): 0 fill (cover, the overflow cut), 1 fit */
     int camera_zoom;   /* [video] camera_zoom: a percent of the game's field of view, 100 as the DS has it, more

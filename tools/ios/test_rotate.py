@@ -381,7 +381,7 @@ def field(exe, rom, pictures, name, settings):
         "3930/",                                          # the controller pulled out: the game waits
         turn(3960, upright), "4050!report",               # turned upright while it waits
         "4090!touch=334,300", "4170!report",              # a tap (on no key): played by touch
-        "4200!touch=366,911", "4280!report",              # the Screen key (unfolded upright): the view on
+        "4200!touch=280,907", "4280!report",              # the Screen key (unfolded upright): the view on
         turn(4320, folded_up), "4440!report",             # folded upright: the view over the picture
         turn(4480, lying), "4600!report",                 # lying: over the picture
     ]

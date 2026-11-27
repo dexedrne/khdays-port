@@ -1645,7 +1645,7 @@ static int host_thread(void *unused)
                     continue;
                 }
             }
-            if (count >= 3) {
+            if (count >= 3 && (khdays_settings_is_open() || !khdays_mobile_keys_visible())) {
                 if (!khdays_settings_is_open()) {
                     settings_key();
                     redraw(window, renderer);

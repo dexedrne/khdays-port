@@ -3,6 +3,9 @@
 #include <stdlib.h>
 
 static SDL_Renderer *renderer;
+static KhdaysProfile profile = {.video = {.touch_size = 100, .touch_opacity = 50},
+                                .enh = {.analog_camera = 1, .analog_movement = 1}};
+const KhdaysProfile *khdays_devices_profile(void) { return &profile; }
 /* the Screen key's request for the lower-screen view (host/app/devices.c in the game) */
 static int view_requests;
 void khdays_devices_request_lower_view(void) { ++view_requests; }
@@ -27,18 +30,34 @@ int main(void)
     SDL_SetRenderLogicalPresentation(renderer, 256, 384, SDL_LOGICAL_PRESENTATION_STRETCH);
     khdays_mobile_stylus_rect(renderer, (SDL_FRect){0, 192, 256, 192});
     khdays_mobile_draw(renderer);
-    if (!khdays_mobile_settings_at(window, 82, 192) || khdays_mobile_settings_at(window, 486, 302)) return 1;
+    if (!khdays_mobile_settings_at(window, 115, 107) || khdays_mobile_settings_at(window, 449, 225)) return 1;
     unsigned a = 1u << KHDAYS_ACT_A, right = 1u << KHDAYS_ACT_RIGHT;
-    if (finger(SDL_EVENT_FINGER_DOWN, 1, 486, 302, false) != a ||
+    if (finger(SDL_EVENT_FINGER_DOWN, 1, 449, 225, false) != a ||
         finger(SDL_EVENT_FINGER_DOWN, 2, 35, 310, false) != a ||
         finger(SDL_EVENT_FINGER_MOTION, 2, 75, 310, false) != (a | right) ||
-        finger(SDL_EVENT_FINGER_CANCELED, 1, 486, 302, false) != right)
+        finger(SDL_EVENT_FINGER_CANCELED, 1, 449, 225, false) != right)
         return 1;
+    khdays_mobile_reset();
+    /* A right-hand drag, left-hand drift and a face-button slide can coexist. */
+    finger(SDL_EVENT_FINGER_DOWN, 1, 345, 80, false);
+    finger(SDL_EVENT_FINGER_MOTION, 1, 369, 70, false);
+    finger(SDL_EVENT_FINGER_DOWN, 2, 140, 70, false);
+    finger(SDL_EVENT_FINGER_MOTION, 2, 144, 72, false);
+    finger(SDL_EVENT_FINGER_DOWN, 3, 449, 225, false);
+    if (finger(SDL_EVENT_FINGER_MOTION, 3, 391, 282, false) != (1u << KHDAYS_ACT_B)) return 1;
+    KhdaysInputSnapshot axes = {0};
+    khdays_mobile_snapshot(&axes);
+    if (axes.camera_x <= 0 || axes.camera_y <= 0 || axes.move_x || axes.move_y) return 1;
+    finger(SDL_EVENT_FINGER_CANCELED, 1, 369, 70, false);
+    finger(SDL_EVENT_FINGER_MOTION, 2, 170, 70, false);
+    SDL_zero(axes);
+    khdays_mobile_snapshot(&axes);
+    if (axes.camera_x || axes.camera_y || axes.move_x <= 0 || axes.move_x >= 32767) return 1;
     khdays_mobile_reset();
     /* the Screen key (sixth from the right in the bottom row): no DS button, one request for the view
      * at the press, none while held or at the lift */
-    if (view_requests != 0 || finger(SDL_EVENT_FINGER_DOWN, 4, 210, 356, false) != 0 || view_requests != 1 ||
-        finger(SDL_EVENT_FINGER_MOTION, 4, 212, 356, false) != 0 || finger(SDL_EVENT_FINGER_UP, 4, 212, 356, false) != 0 ||
+    if (view_requests != 0 || finger(SDL_EVENT_FINGER_DOWN, 4, 201, 351, false) != 0 || view_requests != 1 ||
+        finger(SDL_EVENT_FINGER_MOTION, 4, 203, 351, false) != 0 || finger(SDL_EVENT_FINGER_UP, 4, 203, 351, false) != 0 ||
         view_requests != 1)
         return 1;
     khdays_mobile_reset();
@@ -52,7 +71,7 @@ int main(void)
     /* a turned phone (khdays_mobile_relaid): a held key stays held and the stick keeps its direction,
      * also when its finger next reports from a different place (the turned window's coordinates); a
      * finger that was the stylus is let go */
-    if (finger(SDL_EVENT_FINGER_DOWN, 1, 486, 302, false) != a ||
+    if (finger(SDL_EVENT_FINGER_DOWN, 1, 449, 225, false) != a ||
         finger(SDL_EVENT_FINGER_DOWN, 2, 35, 310, false) != a ||
         finger(SDL_EVENT_FINGER_MOTION, 2, 75, 310, false) != (a | right) ||
         finger(SDL_EVENT_FINGER_DOWN, 3, 120, 210, false) != (a | right))
@@ -69,7 +88,7 @@ int main(void)
         return 1;
     if (finger(SDL_EVENT_FINGER_MOTION, 2, 300, 40, false) != (a | right) ||
         finger(SDL_EVENT_FINGER_MOTION, 2, 300 - 40, 40, false) != a ||
-        finger(SDL_EVENT_FINGER_UP, 2, 260, 40, false) != a || finger(SDL_EVENT_FINGER_UP, 1, 486, 302, false) != 0)
+        finger(SDL_EVENT_FINGER_UP, 2, 260, 40, false) != a || finger(SDL_EVENT_FINGER_UP, 1, 449, 225, false) != 0)
         return 1;
     khdays_mobile_reset();
     /* the top of what a finger plays with (khdays_mobile_keys_top): above it, across the whole width, a

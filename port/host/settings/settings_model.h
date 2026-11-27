@@ -113,6 +113,8 @@ enum KhdaysSettingId {
     KHDAYS_SET_SUBTITLES,
     KHDAYS_SET_PICTURE_FIT, /* the phone's: fill or fit */
     KHDAYS_SET_MOVIES_FIT,
+    KHDAYS_SET_TOUCH_SIZE,
+    KHDAYS_SET_TOUCH_OPACITY,
     KHDAYS_SET_TOUCH_CONTROLS,
     KHDAYS_SET_CAMERA_ZOOM, /* the game's 3D field of view, a percent */
     KHDAYS_SET_PACE,

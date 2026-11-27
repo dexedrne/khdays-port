@@ -279,6 +279,8 @@ void khdays_video_default(KhdaysVideo *v)
     v->lower_view = KHDAYS_LOWER_VIEW_FULL;
     v->picture_fit = 0; /* fill: the owner's choice for the phone (2026-11-21) */
     v->touch_controls = 0;
+    v->touch_size = 100;
+    v->touch_opacity = 50;
     v->movies_fit = 0;
     v->screen_resolution = 0; /* the desktop's */
     /* the field of view, a percent of the game's own: a phone's display has the camera closer than the
@@ -434,6 +436,8 @@ int khdays_profile_repair(KhdaysProfile *p)
         changed += clamp(&p->video.display, 0, KHDAYS_DISPLAY_COUNT - 1);
         changed += clamp(&p->video.lower_view, 0, KHDAYS_LOWER_VIEW_COUNT - 1);
         changed += clamp(&p->video.picture_fit, 0, 1);
+        changed += clamp(&p->video.touch_size, 80, 120);
+        changed += clamp(&p->video.touch_opacity, 20, 100);
         changed += clamp(&p->video.touch_controls, 0, 2);
         changed += clamp(&p->video.movies_fit, 0, 1);
         changed += clamp(&p->video.camera_zoom, 100, 160);
@@ -1007,6 +1011,18 @@ static void read_video(Reader *r, const char *key, const char *value, const char
             say_localized(r, TXT_VIDEO_BAD_VALUE, key, value, "full");
             v->lower_view = KHDAYS_LOWER_VIEW_FULL;
         }
+        return;
+    }
+    if (!SDL_strcasecmp(key, "touch_size") || !SDL_strcasecmp(key, "touch_opacity")) {
+        const bool size = !SDL_strcasecmp(key, "touch_size");
+        char *end;
+        long n = SDL_strtol(value, &end, 10);
+        if (end == value || *trim(end) || n < (size ? 80 : 20) || n > (size ? 120 : 100)) {
+            say_localized(r, TXT_VIDEO_BAD_VALUE, key, value, size ? "100" : "50");
+            n = size ? defaults.touch_size : defaults.touch_opacity;
+        }
+        if (size) v->touch_size = (int)n;
+        else v->touch_opacity = (int)n;
         return;
     }
     if (SDL_strcasecmp(key, "touch_controls") == 0) {
@@ -1721,6 +1737,7 @@ int khdays_profile_save(const KhdaysProfile *p, const char *path, KhdaysNotice n
             "#              more a wider camera (115 the phone's first run), 100 to 160\n"
             "camera_zoom = %d\n",
             v->camera_zoom);
+        add(&t, "touch_size = %d\ntouch_opacity = %d\n", v->touch_size, v->touch_opacity);
         add(&t, "touch_controls = %s\n", v->touch_controls == 1 ? "on" : v->touch_controls == 2 ? "off" : "auto");
         add(&t,
             "# picture: on the phone's single screen, fill (the game over the whole display, edge to edge,\n"
