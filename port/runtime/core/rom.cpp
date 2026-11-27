@@ -285,13 +285,23 @@ void read_region(KhdaysRomReader &reader, const Region &r, u32 offset, u8 *out, 
 
 } // namespace
 
-// A world's archive, the map pictures or a language's map chains with what the rooms the mods add put in them
-// (runtime/rooms/added.h) into `out`; false when they add nothing.
-static bool added_rooms(const std::string &game_path, const fs::path &source, std::vector<u8> &out)
+namespace khdays::secondary {
+void prewarm_model_secondaries(); // model_link.h also includes math declarations incompatible with this unit
+}
+
+// A world's archive, the map pictures or a language's map chains with what the rooms the mods add put in them and a
+// replaced world's rooms' own heights (runtime/rooms/added.h) into `out`; false when they change nothing.
+static bool added_rooms(const std::string &game_path, const fs::path &source, std::vector<u8> &out,
+                        const std::vector<u8> *card_bytes = nullptr)
 {
     khdays_rooms_load();
-    std::ifstream in(source, std::ios::binary);
-    const std::vector<u8> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<u8> bytes = source.empty() ? *card_bytes : read_whole(source);
+    // a world's archive a mod replaces: its rooms' heights their own floors', where the game's do not hold them
+    bool raised = false;
+    if (game_path.rfind("mi/wd/wd_", 0) == 0 && khdays::vfs::find_in_mods(fs::path("files") / utf8_path(game_path))) {
+        raised = khdays_rooms_own_heights(card_bytes ? *card_bytes :
+            read_whole(khdays::vfs::data_root() / "nitrofs" / utf8_path(game_path)), bytes);
+    }
     KhdaysGameFiles game;
     game.read = [](const std::string &other) {
         std::vector<u8> b;
@@ -301,7 +311,11 @@ static bool added_rooms(const std::string &game_path, const fs::path &source, st
         }
         return b;
     };
-    return khdays_rooms_merge(game_path, bytes, out, game);
+    if (khdays_rooms_merge(game_path, bytes, out, game))
+        return true;
+    if (raised)
+        out = std::move(bytes);
+    return raised;
 }
 
 // The VFS reads the mods on as the game started, in the list's order (runtime/mods/list.h).
@@ -354,7 +368,22 @@ static std::optional<fs::path> cartridge_copy(const fs::path &rel, bool original
         reader = khdays_rom_reader_new();
     }
     std::vector<u8> bytes;
-    if (packed) {
+    const auto builtin = file_ids.find(packed ? game + ".z" : game);
+    if (offset >= cartridge_size && builtin != file_ids.end()) {
+        // Mods relocate rooms in the virtual FAT. The persistent fallback cache holds only cartridge bytes.
+        const u8 *entry = cartridge + le32(cartridge + 0x48) + 8 * builtin->second;
+        const u32 begin = le32(entry), end = le32(entry + 4);
+        if (end < begin || end > cartridge_size)
+            return std::nullopt;
+        bytes.assign(cartridge + begin, cartridge + end);
+        if (packed) {
+            try {
+                bytes = khdays::assets::lz_decompress(bytes);
+            } catch (...) {
+                return std::nullopt;
+            }
+        }
+    } else if (packed) {
         u8 *data = nullptr;
         u32 n = 0;
         if (!khdays_rom_file_data(reader, (game + ".z").c_str(), -1, &data, &n)) {
@@ -390,6 +419,7 @@ extern "C" int khdays_rom_init(void)
     khdays_mods_scan("mods", khdays_host_user_folder()); // the VFS's mods root, beside the game
     khdays_mods_start();
     give_vfs_the_mods();
+    khdays::secondary::prewarm_model_secondaries();
 #ifndef _WIN32
     const char *rom = std::getenv("KHDAYS_ROM");
 #ifdef KHDAYS_IOS
@@ -432,6 +462,39 @@ extern "C" int khdays_rom_init(void)
         std::sort(regions.begin(), regions.end(), [](const Region &a, const Region &b) { return a.start < b.start; });
         // the files the mods add (khdays_rom_add_file) go past the card's bytes
         image_end = std::max(le32(cartridge + 0x80), static_cast<u32>(cartridge_size));
+        if (khdays_mods_started_count()) {
+            khdays_rooms_load();
+            for (u32 id = 0; id < game_paths.size(); ++id) {
+                const auto &name = game_paths[id];
+                if (!khdays_rooms_serves(name))
+                    continue;
+                const auto replacement = khdays::vfs::find_in_mods(fs::path("files") / utf8_path(name));
+                if (!replacement && !khdays_rooms_added())
+                    continue;
+                const u32 begin = le32(cartridge + fat_at + 8 * id), end = le32(cartridge + fat_at + 8 * id + 4);
+                if (end < begin || end > cartridge_size)
+                    fail("invalid cartridge file " + name);
+                const std::vector<u8> original(cartridge + begin, cartridge + end);
+                std::vector<u8> merged;
+                if (!added_rooms(name, replacement.value_or(fs::path{}), merged, &original)) {
+                    if (!replacement)
+                        continue;
+                    merged = read_whole(*replacement);
+                }
+                if (static_cast<uint64_t>(image_end) + 0x200 + merged.size() > UINT32_MAX)
+                    fail("room archive exceeds cartridge address space");
+                const u32 placed = (image_end + 0x1ff) & ~0x1ffu;
+                image_end = placed + static_cast<u32>(merged.size());
+                files[id] = {{}, static_cast<u32>(merged.size()), std::move(merged)};
+                for (unsigned b = 0; b < 4; ++b) {
+                    fat[id * 8 + b] = static_cast<u8>(placed >> (8 * b));
+                    fat[id * 8 + 4 + b] = static_cast<u8>(image_end >> (8 * b));
+                }
+                regions.push_back({placed, image_end, GAME_FILE, static_cast<int>(id)});
+                if (name.rfind("mi/wd/wd_", 0) == 0)
+                    khdays_origin_want();
+            }
+        }
         return 1;
     }
 #endif
@@ -653,6 +716,11 @@ void read_rom(KhdaysRomReader &reader, u32 offset, u8 *destination, u32 size)
             std::memcpy(destination + (from - offset), cartridge_overlays.data() + (from - cartridge_overlays_at),
                         static_cast<size_t>(to - from));
         }
+        const u32 fat_at = le32(cartridge + 0x48);
+        const auto first = std::max(offset, fat_at);
+        const auto last = std::min<uint64_t>(static_cast<uint64_t>(offset) + count, fat_at + fat.size());
+        if (first < last)
+            std::memcpy(destination + (first - offset), fat.data() + (first - fat_at), last - first);
         offset += count;
         destination += count;
         size -= count;

@@ -41,7 +41,7 @@ Touch controls appear when you have no controller connected. Click the DualSense
 
 To build the IPA on a Mac, run `tools/ios/build-unsigned-ipa.sh` from this checkout. The file lands in `../build/iphoneos/khdays-unsigned.ipa`. [Build requirements](tools/ios/MAC-STEPS.md)
 
-Thanks to [sonofskywalker3](https://github.com/sonofskywalker3) for the upstream performance and single-screen work. His [Android port](https://github.com/sonofskywalker3/khdays-358-android) contributed sharper lower-screen pages, the 20-second performance log and subtitle placement. The fix that lets distant enemies move every frame comes from [Yokimitsuro’s development branch](https://github.com/Yokimitsuro/khdays-port/tree/development).
+Thanks to [sonofskywalker3](https://github.com/sonofskywalker3) for the upstream performance and single-screen work. His [Android port](https://github.com/sonofskywalker3/khdays-358-android) contributed sharper lower-screen pages, the 20-second performance log and subtitle placement. His beta 14 also contributed background preparation of KH2 model cloth and lower-screen reuse when another screen’s HUD changes. Added and replaced rooms use their own floor heights, from Yokimitsuro’s khdays-port via his Android port. The fix that lets distant enemies move every frame comes from [Yokimitsuro’s development branch](https://github.com/Yokimitsuro/khdays-port/tree/development).
 
 **App icon:** use the [KH Melon Mix](https://github.com/vitor251093/KHMelonMix) logo. Save it as a PNG, run `python3 tools/ios/make_icon.py logo.png ../my-icon/Assets.xcassets`, then build with `ICON_CATALOG=$PWD/../my-icon/Assets.xcassets`. The repository's own icon is only a placeholder.
 

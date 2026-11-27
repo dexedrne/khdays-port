@@ -27,6 +27,20 @@ const char *khdays_host_user_folder(void)
 }
 }
 
+namespace khdays::secondary {
+void prewarm_model_secondaries() {}
+}
+
+bool khdays_rooms_added()
+{
+    return false;
+}
+
+bool khdays_rooms_own_heights(const std::vector<unsigned char> &, std::vector<unsigned char> &)
+{
+    return false;
+}
+
 bool khdays_rooms_serves(const std::string &)
 {
     return false;

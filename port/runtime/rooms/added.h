@@ -21,6 +21,9 @@ struct KhdaysGameFiles {
     std::function<std::vector<unsigned char>(const std::string &game_path)> read;
 };
 
+/* Whether an enabled mod adds a room or world. Call after khdays_rooms_load(). */
+bool khdays_rooms_added();
+
 /* Whether `game_path` is a file the mods' rooms may add to: a world's archive (mi/wd/wd_<code>), the map pictures
  * (UI/btl/mapchr.p2), a language's map chains (UI/btl/<language>/map.p2), a language's world names
  * (UI/cm/str/world_id_<language>.s.z). */
@@ -30,6 +33,12 @@ bool khdays_rooms_serves(const std::string &game_path);
  * they do not add to, or none adds to it). */
 bool khdays_rooms_merge(const std::string &game_path, const std::vector<unsigned char> &source,
                         std::vector<unsigned char> &out, const KhdaysGameFiles &game = {});
+
+/* A world's archive a mod replaces (`archive`, the studio's --replace-room's) beside the game's own (`game`): each room
+ * whose collision is not the game's and whose floors its record's heights do not hold (a floor above the player's or
+ * the camera's top, or under the fall's: docs/RUNTIME_MAP.md, "A room's heights") is given its own floors'. Whether
+ * `archive` was changed. */
+bool khdays_rooms_own_heights(const std::vector<unsigned char> &game, std::vector<unsigned char> &archive);
 
 extern "C" {
 #endif

@@ -1203,6 +1203,7 @@ static struct {
     uint8_t *sent, *staged; /* what the card was sent last, and this picture's being written */
     uint32_t sent_bytes, room;
     unsigned times;
+    uint64_t checked_writes;
     KeptHow how;
 } kept[2];
 static int keep = 1; /* khdays_gfx_render_set_keep */
@@ -1260,9 +1261,23 @@ static void free_kept(void)
     }
 }
 
+/* The images read by this engine's elements and by the HD tile map shared between engines. */
+static int image_changed(const KhdaysFramePackage *p, int e, uint64_t since)
+{
+    for (uint32_t i = 0; i < p->elements[e].count; ++i) {
+        if (khdays_gpu_hd_written_at(p->elements[e].records[i * KE_WORDS + KE_IMAGE]) > since)
+            return 1;
+    }
+    for (size_t i = 0; i < SDL_arraysize(p->hd2d); ++i) {
+        if (p->hd2d[i] && khdays_gpu_hd_written_at((p->hd2d[i] >> 20) - 1u) > since)
+            return 1;
+    }
+    return 0;
+}
+
 /* 1 when engine e's screen is what composing its `parts` with `cp` now would make, so its pass can be left
  * out. */
-static int kept_screen(int e, const Compose2dParams *cp, int (*parts)[4], int part_count)
+static int kept_screen(const KhdaysFramePackage *p, int e, const Compose2dParams *cp, int (*parts)[4], int part_count)
 {
     KeptHow now;
     if (!keep || cp->source3d != 0u || kept[e].sent_bytes == 0) {
@@ -1273,11 +1288,15 @@ static int kept_screen(int e, const Compose2dParams *cp, int (*parts)[4], int pa
     now.cp = *cp;
     memcpy(now.parts, parts, sizeof(parts[0]) * (size_t)part_count);
     now.part_count = part_count;
-    now.hd_generation = khdays_gpu_hd_generation();
+    const uint64_t writes = khdays_gpu_hd_writes();
+    now.hd_generation = khdays_gpu_hd_generation() - (uint32_t)writes; /* moves and uploads of new images */
     now.sequence_draws = khdays_sequence_gpu_draws();
     now.hd = khdays_gpu_hd_buffer();
     now.texture = screen[e];
-    if (kept[e].ok && !kept[e].stale && memcmp(&kept[e].how, &now, sizeof(now)) == 0) {
+    const uint64_t previous = kept[e].checked_writes;
+    kept[e].checked_writes = writes;
+    if (kept[e].ok && !kept[e].stale && memcmp(&kept[e].how, &now, sizeof(now)) == 0 &&
+        (previous == writes || !image_changed(p, e, previous))) {
         ++kept[e].times;
         return 1;
     }
@@ -1812,7 +1831,7 @@ static int draw(const KhdaysFramePackage *p, int scale, int scale3d, int raster,
                 cp.fog_table[i] = io32(io3d, 0x60 + 4u * (unsigned)i);
             }
         }
-        if (kept_screen(e, &cp, parts, part_count)) {
+        if (kept_screen(p, e, &cp, parts, part_count)) {
             continue; /* the screen as it was composed: nothing it is made of changed */
         }
         in[0] = desc[e];
