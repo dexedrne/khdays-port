@@ -29,6 +29,39 @@ int main(void)
         return 1;
     SDL_SetRenderLogicalPresentation(renderer, 256, 384, SDL_LOGICAL_PRESENTATION_STRETCH);
     khdays_mobile_stylus_rect(renderer, (SDL_FRect){0, 192, 256, 192});
+    /* The four touch directions feed the DS outside the field, and the command deck in field control. */
+    profile.video.touch_dpad = 1;
+    profile.enh.dpad_command_menu = 1;
+    const struct { int x, y, action; unsigned menu; } directions[] = {
+        {91, 88, KHDAYS_ACT_UP, KHDAYS_ACTION_MENU_UP}, {91, 197, KHDAYS_ACT_DOWN, KHDAYS_ACTION_MENU_DOWN},
+        {36, 143, KHDAYS_ACT_LEFT, KHDAYS_ACTION_MENU_LEFT}, {145, 143, KHDAYS_ACT_RIGHT, KHDAYS_ACTION_MENU_RIGHT}};
+    for (int i = 0; i < (int)SDL_arraysize(directions); ++i) {
+        const unsigned bit = 1u << directions[i].action;
+        if (finger(SDL_EVENT_FINGER_DOWN, 1, directions[i].x, directions[i].y, false) != bit) return 1;
+        KhdaysInputSnapshot held = {0};
+        khdays_mobile_snapshot(&held);
+        if (held.actions != directions[i].menu || held.ds_buttons_field || held.move_x || held.move_y) return 1;
+        if (finger(SDL_EVENT_FINGER_UP, 1, directions[i].x, directions[i].y, false)) return 1;
+    }
+    /* Holding the deck direction must not consume the same direction from a separate movement finger. */
+    finger(SDL_EVENT_FINGER_DOWN, 1, 145, 143, false);
+    finger(SDL_EVENT_FINGER_DOWN, 2, 35, 310, false);
+    finger(SDL_EVENT_FINGER_MOTION, 2, 75, 310, false);
+    KhdaysInputSnapshot both = {0};
+    khdays_mobile_snapshot(&both);
+    if (both.actions != KHDAYS_ACTION_MENU_RIGHT || both.ds_buttons_field != (1u << KHDAYS_ACT_RIGHT) ||
+        both.move_x <= 0) return 1;
+    khdays_mobile_reset();
+    profile.enh.dpad_command_menu = 0;
+    finger(SDL_EVENT_FINGER_DOWN, 1, 36, 143, false);
+    if (finger(SDL_EVENT_FINGER_MOTION, 1, 145, 143, false) != (1u << KHDAYS_ACT_RIGHT)) return 1;
+    KhdaysInputSnapshot ds = {0};
+    khdays_mobile_snapshot(&ds);
+    if (ds.ds_buttons_field != ds.ds_buttons || ds.actions) return 1;
+    if (finger(SDL_EVENT_FINGER_CANCELED, 1, 145, 143, false)) return 1;
+    profile.video.touch_dpad = 0;
+    if (finger(SDL_EVENT_FINGER_DOWN, 1, 145, 143, false)) return 1;
+    khdays_mobile_reset();
     khdays_mobile_draw(renderer);
     if (!khdays_mobile_settings_at(window, 115, 107) || khdays_mobile_settings_at(window, 449, 225)) return 1;
     unsigned a = 1u << KHDAYS_ACT_A, right = 1u << KHDAYS_ACT_RIGHT;

@@ -868,6 +868,13 @@ static void test_video_settings(void)
     {
         KhdaysVideo phone;
         khdays_video_default(&phone);
+        CHECK(phone.touch_dpad);
+        CHECK(load_text("[video]\ntouch_size = 80\n", &q) == 0 && q.video.touch_dpad);
+        CHECK(load_text("[video]\ntouch_dpad = off\n", &q) == 0 && !q.video.touch_dpad);
+        path_of("touch.ini", path, sizeof(path));
+        CHECK(khdays_profile_save(&q, path, count_notice) == 0);
+        khdays_profile_load(&r, path, count_notice);
+        CHECK(!r.video.touch_dpad);
         CHECK(!phone.show_fps); /* the iPhone build's shipped default: off */
     }
 #endif
@@ -1860,6 +1867,10 @@ static void test_video_page(void)
         khdays_settings_handle(&tap, phone);
         CHECK(v->touch_controls == 1);
     }
+    to_row(KHDAYS_SET_TOUCH_DPAD, -1);
+    CHECK(v->touch_dpad);
+    key(SDL_SCANCODE_RETURN);
+    CHECK(!v->touch_dpad);
     to_section(KHDAYS_SECTION_CONTROLS);
     to_row(KHDAYS_SET_BINDING, KHDAYS_ACT_UP);
     khdays_settings_draw(screen, NULL);

@@ -263,11 +263,20 @@ static struct Button {
     const char *label;
     int action;
     float x, y; /* cells from the near edge (negative = left), and from the bottom */
+    unsigned menu_action; /* the command deck in field control */
 } const buttons[] = {{"A", KHDAYS_ACT_A, 1.15f, 2.90f}, {"B", KHDAYS_ACT_B, 2.2f, 1.85f},
                      {"X", KHDAYS_ACT_X, 2.2f, 3.95f}, {"Y", KHDAYS_ACT_Y, 3.25f, 2.90f},
                      {"R", KHDAYS_ACT_R, .95f, 5.05f}, {"L", KHDAYS_ACT_L, -.95f, 5.05f},
                      {"Start", KHDAYS_ACT_START, 1, .6f}, {"Select", KHDAYS_ACT_SELECT, 0, .6f},
-                     {"Screen", VIEW_KEY, -1, .6f}, {"Settings", SETTINGS_KEY, -2.1f, 5.05f}};
+                     {"Screen", VIEW_KEY, -1, .6f}, {"Settings", SETTINGS_KEY, -2.1f, 5.05f},
+                     {"^", KHDAYS_ACT_UP, -1.65f, 5.4f, KHDAYS_ACTION_MENU_UP},
+                     {"v", KHDAYS_ACT_DOWN, -1.65f, 3.4f, KHDAYS_ACTION_MENU_DOWN},
+                     {"<", KHDAYS_ACT_LEFT, -.65f, 4.4f, KHDAYS_ACTION_MENU_LEFT},
+                     {">", KHDAYS_ACT_RIGHT, -2.65f, 4.4f, KHDAYS_ACTION_MENU_RIGHT}};
+static int button_count(void)
+{
+    return (int)SDL_arraysize(buttons) - (khdays_devices_profile()->video.touch_dpad ? 0 : 4);
+}
 enum { STICK = -2, STYLUS = -1, CAMERA = -3, BETWEEN_KEYS = -4 };
 static struct Finger {
     bool held;
@@ -282,8 +291,11 @@ static SDL_FRect button_rect(const SDL_Rect *safe, int i)
 {
     float x = buttons[i].x < 0 ? -buttons[i].x * size : safe->w - buttons[i].x * size;
     if (i >= 6 && i <= 8) x = safe->w / 2.f + buttons[i].x * size;
+    float y = buttons[i].y;
+    if (khdays_devices_profile()->video.touch_dpad && (buttons[i].action == KHDAYS_ACT_L || buttons[i].action == SETTINGS_KEY))
+        y = 6.44f;
     float edge = size * .42f;
-    return (SDL_FRect){safe->x + x - edge, safe->y + safe->h - buttons[i].y * size - edge, 2*edge, 2*edge};
+    return (SDL_FRect){safe->x + x - edge, safe->y + safe->h - y * size - edge, 2*edge, 2*edge};
 }
 
 static int button_at(const SDL_Rect *safe, SDL_FPoint p)
@@ -291,7 +303,7 @@ static int button_at(const SDL_Rect *safe, SDL_FPoint p)
     float best = size * size;
     int key = BETWEEN_KEYS;
     if (p.x < safe->x || p.x >= safe->x + safe->w || p.y < safe->y || p.y >= safe->y + safe->h) return key;
-    for (int i = 0; i < (int)SDL_arraysize(buttons); ++i) {
+    for (int i = 0; i < button_count(); ++i) {
         SDL_FRect r = button_rect(safe, i);
         float dx = p.x - r.x - r.w/2, dy = p.y - r.y - r.h/2;
         float dist = dx*dx + dy*dy;
@@ -316,7 +328,8 @@ bool khdays_mobile_settings_at(SDL_Window *window, float x, float y)
     SDL_Rect safe;
     if (!geometry(window, &safe)) return false;
     const SDL_FPoint point = {x, y};
-    return button_at(&safe, point) == (int)SDL_arraysize(buttons) - 1;
+    const int key = button_at(&safe, point);
+    return key >= 0 && buttons[key].action == SETTINGS_KEY;
 }
 
 /* The stick's zone: where a finger that comes down on no key is the stick. */
@@ -332,8 +345,8 @@ float khdays_mobile_keys_top(SDL_Window *w)
     if (!geometry(w, &safe))
         return -1;
     top = stick_zone(&safe).y;
-    for (int i = 0; i < (int)SDL_arraysize(buttons); ++i)
-        top = SDL_min(top, safe.y + safe.h - (buttons[i].y + .56f) * size); /* (the key's whole cell) */
+    for (int i = 0; i < button_count(); ++i)
+        top = SDL_min(top, button_rect(&safe, i).y - .14f * size); /* the whole hit cell */
     return top;
 }
 
@@ -380,12 +393,19 @@ void khdays_mobile_draw(SDL_Renderer *r)
     SDL_GetRenderDrawBlendMode(r, &blend);
     SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
     bool moving = false;
+    bool dpad = khdays_devices_profile()->video.touch_dpad;
+    SDL_FRect home = {safe.x + (dpad ? .9f : 1.25f) * size, safe.y + safe.h - 2 * size, size * 1.5f, size * 1.5f};
     for (int i = 0; i < 10; ++i) {
         const struct Finger *f = &fingers[i];
         if (!f->held || f->rehome || (f->control != STICK && f->control != CAMERA)) continue;
         moving |= f->control == STICK;
         SDL_FRect base = {f->home_x - size, f->home_y - size, 2*size, 2*size};
         SDL_FRect knob = {f->x - .32f*size, f->y - .32f*size, .64f*size, .64f*size};
+        if (dpad && f->control == STICK) {
+            base = home;
+            knob.x = base.x + (base.w - knob.w) / 2 + .4f * (f->x - f->home_x);
+            knob.y = base.y + (base.h - knob.h) / 2 + .4f * (f->y - f->home_y);
+        }
         base.x = SDL_clamp(base.x, safe.x, safe.x + safe.w - base.w);
         base.y = SDL_clamp(base.y, safe.y, safe.y + safe.h - base.h);
         knob.x = SDL_clamp(knob.x, safe.x, safe.x + safe.w - knob.w);
@@ -393,14 +413,11 @@ void khdays_mobile_draw(SDL_Renderer *r)
         draw_key(r, base, f->control == STICK ? "Move" : "Look", false);
         draw_key(r, knob, "", true);
     }
-    if (!moving) {
-        SDL_FRect home = {safe.x + 1.25f * size, safe.y + safe.h - 2 * size, size * 1.5f, size * 1.5f};
-        draw_key(r, home, "Move", false);
-    }
+    if (!moving) draw_key(r, home, "Move", false);
     unsigned held = 0;
     for (int i = 0; i < 10; ++i)
         if (fingers[i].held && fingers[i].control >= 0) held |= 1u << fingers[i].control;
-    for (int i = 0; i < (int)SDL_arraysize(buttons); ++i)
+    for (int i = 0; i < button_count(); ++i)
         draw_key(r, button_rect(&safe, i), buttons[i].label, (held & (1u << i)) != 0);
     SDL_SetRenderDrawBlendMode(r, blend);
     SDL_SetRenderDrawColor(r, red, green, blue, alpha);
@@ -517,13 +534,20 @@ void khdays_mobile_finger(const SDL_Event *e, SDL_Renderer *r, bool keys_visible
 
 void khdays_mobile_snapshot(KhdaysInputSnapshot *out)
 {
-    unsigned bits = 0;
+    unsigned bits = 0, menu_bits = 0;
     for (int i = 0; i < 10; ++i) {
         const struct Finger *f = &fingers[i];
         if (!f->held)
             continue;
         if (f->control >= 0) {
-            if (buttons[f->control].action >= 0) bits |= 1u << buttons[f->control].action;
+            const struct Button *key = &buttons[f->control];
+            if (key->action < 0 || f->control >= button_count()) continue;
+            if (key->menu_action && khdays_devices_profile()->enh.dpad_command_menu) {
+                menu_bits |= 1u << key->action;
+                out->actions |= key->menu_action;
+            } else {
+                bits |= 1u << key->action;
+            }
         }
         else if (f->control == STYLUS) {
             out->touching = 1;
@@ -552,6 +576,6 @@ void khdays_mobile_snapshot(KhdaysInputSnapshot *out)
                 bits |= 1u << (dy > 0 ? KHDAYS_ACT_DOWN : KHDAYS_ACT_UP);
         }
     }
-    out->ds_buttons |= bits;
+    out->ds_buttons |= bits | menu_bits;
     out->ds_buttons_field |= bits;
 }

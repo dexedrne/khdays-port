@@ -529,6 +529,7 @@ static void build_video(Builder *b, KhdaysProfile *w)
     touch_choices[1] = khdays_text(TXT_ON);
     touch_choices[2] = khdays_text(TXT_OFF);
     add_choice(b, KHDAYS_SET_TOUCH_CONTROLS, TXT_TOUCH_CONTROLS, &v->touch_controls, touch_choices, 3);
+    add_switch(b, KHDAYS_SET_TOUCH_DPAD, TXT_TOUCH_DPAD, &v->touch_dpad, 1, NULL);
     add_number(b, KHDAYS_SET_TOUCH_SIZE, TXT_TOUCH_SIZE, &v->touch_size, 80, 120, 10);
     add_number(b, KHDAYS_SET_TOUCH_OPACITY, TXT_TOUCH_OPACITY, &v->touch_opacity, 20, 100, 10);
     add_choice(b, KHDAYS_SET_MOVIES_FIT, TXT_VIDEO_MOVIES_FILL, &v->movies_fit, fill_fit, 2)->note =
