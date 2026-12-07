@@ -71,6 +71,7 @@ add_test(NAME room_animation COMMAND room_animation)
 
 # Exercise the real window with a minimal generated data area in the host-only build.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME unsigned_ipa COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test_unsigned_ipa.py")
 execute_process(COMMAND "${Python3_EXECUTABLE}" -c
     "from references.build import data_area_header; print(data_area_header({}, [])[0])"
     WORKING_DIRECTORY "${port}/tools" OUTPUT_FILE "${CMAKE_CURRENT_BINARY_DIR}/khdays_data_area.h"
@@ -121,6 +122,8 @@ target_link_libraries(elements PRIVATE khdays-gfx)
 host_test(mod_polygon)
 target_link_libraries(mod_polygon PRIVATE khdays-gfx)
 host_test(movie_hd ${port}/runtime/movies/movie_hd.c ${port}/runtime/movies/scene_map.c)
+# Round 14: the cutscene subtitles' size and place on the phone held upright.
+host_test(subtitle_scale ${port}/host/movies/subtitle_scale.c)
 # The HD videos' shared player (Apple's: host/movies/movie_hd_core.c) against a made-up decoder, on SDL's
 # dummy audio driver.
 host_test(movie_hd_core ${port}/host/movies/movie_hd_core.c)

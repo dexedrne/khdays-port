@@ -12,7 +12,8 @@ static const char *const scene_names[KHDAYS_SITUATIONS] = {
 static const char *const state_names[KHDAYS_STATES] = {
     "hud",      "dialog",  "challenge",   "info-upper",        "info-lower",
     "lower-3d", "party-4", "info-new",    "mission-panel",     "title-lit",
-    "event",    "holo",    "lower-shown", "mission-panel-mod", "information-mod",
+    "event",    "holo",    "lower-shown", "mission-panel-mod", "information-mod", "review-or-save",
+    "connection-error",
 };
 
 const char *khdays_situation_name(int scene)

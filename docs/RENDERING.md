@@ -130,6 +130,26 @@ keys' buffer, BGR555), `KO_ASFLOAT(u)`, `KO_FLOOR(f)`, `KO_ABS(i)`, and
 `KO_SOURCE(lower, x, y)` (the source screen's texel at DS dots: the upper's as
 `kd_split` gives it, the lower's colour with alpha 0 on the backdrop).
 
+### The lower screen shown whole, at the size it is shown
+
+Round 13, from sonofskywalker3's Android port (beta 13, "the lower screen shown
+whole is drawn at the scale it shows at"): a page -- a tutorial's, the load
+menu's, a world list's -- is the lower screen shown whole in the picture, and
+the 2D's scale on the phone is capped (`scale2d_now`'s pixel budget, 5x upright
+where the window shows a DS dot at 14.9), so the page was composed at 5x and
+enlarged by the window, its text soft. Now, where one shape shows most of the
+lower screen (3/4 of its columns and rows) undimmed and no other shape reads it
+(`khdays_onescreen_lower_page`, `host/render/onescreen_images.c`), the pass
+leaves it out and the window draws that screen itself, in the shape's place in
+the picture, from it composed at the scale it is shown at
+(`khdays_onescreen_lower_scale`; `gfx_render.h` `lower_shown`,
+`gfx_render.c` `screen_scale_e`: that screen's engine alone at that scale, up to
+16x). The same goes for the lower screen the composition puts below the picture
+(round 12's world selector, `lower-below`). A crop of the lower screen (the
+field's map, the mission panel) and a dimmed backdrop (the settings', the save
+menu's) keep the 2D's setting: they are not shown whole.
+`KHDAYS_LOWER_WHOLE=0` keeps the 2D's scale everywhere, to compare.
+
 ## The 3D
 
 `port/gfx/g3d.h` is the port's 3D geometry: it answers what NitroSystem and the

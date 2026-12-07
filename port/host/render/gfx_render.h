@@ -43,6 +43,11 @@ typedef struct KhdaysOneScreenDraw {
     int lower_whole; /* engine A, the lower screen, composed with its 3D (ui/composition.h) */
     int lower_below; /* the lower screen composed whole though no shape reads it: the window draws it below the
                       * picture (ui/composition.h `lower-below`, host/render/gpu_present.c draw_split) */
+    int lower_shown; /* round 13 (sonofskywalker3's khdays-358-android beta 13: "the lower screen shown whole is
+                      * drawn at the scale it shows at"): the scale the window shows the lower screen whole at --
+                      * a page (a tutorial's, the load menu's: gpu_present.c) or the lower screen below the
+                      * picture. Its engine is composed whole at that scale, no shape reading it, and the window
+                      * draws it at its size (gfx_render.c screen_scale_e, draw); 0: the 2D's scale, as before */
     /* The Moogle Shop's screens composed apart (ui/composition.h shop_*), and the camp's (the Files page's upper
      * screen, the Panels page's): by screen (0 the upper, 1 the lower), KHDAYS_SHOP_WANT_* bits, the layers its cut
      * leaves out, whether its normal one keeps the DS's fade, its 3D (at 1x) and is slid back by so many dots;

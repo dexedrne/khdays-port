@@ -132,6 +132,7 @@ static uint64_t let_go;                         /* on-demand pictures let go sin
  * an on-demand one not drawn lately, or one that did not fit), the version of its pixels the card has (for
  * ones that change), and the picture that last drew it (on-demand ones). */
 static uint32_t *places, *versions, *drawn;
+static uint64_t *written_at, image_writes;
 static uint32_t places_capacity;
 static SDL_GPUTransferBuffer *changed_upload;
 static uint32_t changed_upload_size;
@@ -241,6 +242,16 @@ void khdays_gpu_hd_set_most(uint64_t bytes)
 int khdays_gpu_hd_on_card(uint32_t id)
 {
     return id < known && places[id] < QUEUED;
+}
+
+uint64_t khdays_gpu_hd_writes(void)
+{
+    return image_writes;
+}
+
+uint64_t khdays_gpu_hd_written_at(uint32_t id)
+{
+    return id < known ? written_at[id] : 0;
 }
 
 uint32_t khdays_gpu_hd_generation(void)
@@ -438,6 +449,7 @@ static int sync_changed(SDL_GPUCommandBuffer *cmd)
             dst.buffer = buffer;
             dst.offset = (table_capacity * 4u + places[id]) * 4u;
             dst.size = n;
+            written_at[id] = ++image_writes;
             generation++;
             SDL_UploadToGPUBuffer(copy, &src, &dst, false);
             at += n;
@@ -627,6 +639,10 @@ static int sync_pictures(SDL_GPUCommandBuffer *cmd, const KhdaysG3dPolygon *poly
             return 0;
         }
         drawn = more;
+        uint64_t *stamps = (uint64_t *)SDL_realloc(written_at, n * sizeof(*stamps));
+        if (!stamps)
+            return 0;
+        written_at = stamps;
         places_capacity = n;
     }
     /* what is to be placed: the new pictures kept on the card, the kept ones that did not fit yet, and the
@@ -635,6 +651,7 @@ static int sync_pictures(SDL_GPUCommandBuffer *cmd, const KhdaysG3dPolygon *poly
     for (uint32_t id = known; id < count; ++id) {
         places[id] = NOWHERE;
         versions[id] = 0;
+        written_at[id] = 0;
         drawn[id] = 0;
     }
     {

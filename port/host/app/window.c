@@ -98,6 +98,8 @@ static SDL_AtomicInt scale;   /* the internal resolution the picture is composed
 
 static SDL_Mutex *input_lock;
 static KhdaysInputSnapshot input;
+static bool touch_sampled, tap_waiting;
+static uint16_t tap_x, tap_y;
 /* Presses and releases since the game's last read of the pad (press_edges.h), under input_lock. */
 static KhdaysPressEdges edges, edges_field;
 /* The DS buttons pressed since the window's last look for the HD movies' pause panel (even let go
@@ -205,6 +207,15 @@ static void publish(const KhdaysInputSnapshot *snapshot)
     pause_taps |= (uint16_t)(snapshot->ds_buttons & ~input.ds_buttons);
     const int changed = snapshot->ds_buttons != input.ds_buttons || snapshot->move_x != input.move_x ||
                         snapshot->move_y != input.move_y;
+    if (snapshot->touching && !input.touching)
+        touch_sampled = false;
+    if (snapshot->touch_lift && input.touching && !touch_sampled) {
+        tap_x = input.touch_x;
+        tap_y = input.touch_y;
+        tap_waiting = true;
+    }
+    if (snapshot->ui_open)
+        tap_waiting = false;
     input = *snapshot;
     input.generation = generation;
     SDL_UnlockMutex(input_lock);
@@ -470,7 +481,7 @@ static void draw_voice_subtitles(SDL_Renderer *renderer)
     }
     SDL_GetRenderLogicalPresentation(renderer, &lw, &lh, &mode);
     SDL_SetRenderLogicalPresentation(renderer, 1920, 1080, SDL_LOGICAL_PRESENTATION_LETTERBOX);
-    khdays_movie_subtitles_draw(renderer, seconds, 0.0, 1920, 1080);
+    khdays_movie_subtitles_draw(renderer, seconds, 0.0, 1920, 1080, 0.0f);
     SDL_SetRenderLogicalPresentation(renderer, lw, lh, mode);
 }
 
@@ -592,8 +603,16 @@ static void picture_report(SDL_Window *window, SDL_Renderer *renderer)
                     sum[2] / all);
         }
         if (shot_dir != NULL) {
-            /* saved no wider than 1024: every k-th pixel */
-            const int k = (rgba->w + 1023) / 1024, w = rgba->w / k, h = rgba->h / k;
+            /* saved no wider than 1024: every k-th pixel -- or, with KHDAYS_SHOT_WINDOW_FULL=1, every pixel (the
+             * phone's own size: round 13's pictures of a page's text, before and after it is drawn at that size) */
+            static int shot_full = -1;
+            int k, w, h;
+            if (shot_full < 0) {
+                shot_full = SDL_getenv("KHDAYS_SHOT_WINDOW_FULL") != NULL ? 1 : 0;
+            }
+            k = shot_full == 1 ? 1 : (rgba->w + 1023) / 1024;
+            w = rgba->w / k;
+            h = rgba->h / k;
             uint8_t *small = (uint8_t *)SDL_malloc((size_t)w * (size_t)h * 4);
             if (small != NULL) {
                 char path[512];
@@ -1131,8 +1150,7 @@ static void close_settings(void)
     }
 }
 
-/* The mouse pointer is hidden over the game while its window has the focus (the touch screen is not
- * used) and shown over the settings menu or when another window has the focus. With the mouse camera
+/* The mouse pointer is hidden over the game while its window has the focus and shown over the settings menu or when another window has the focus. With the mouse camera
  * on, the window also holds the mouse while the game has the input (devices.c). */
 static void mouse_follow(SDL_Window *window)
 {
@@ -1637,7 +1655,7 @@ static int host_thread(void *unused)
                     continue;
                 }
             }
-            if (count >= 3) {
+            if (count >= 3 && (khdays_settings_is_open() || !khdays_mobile_keys_visible())) {
                 if (!khdays_settings_is_open()) {
                     settings_key();
                     redraw(window, renderer);
@@ -1939,6 +1957,13 @@ void khdays_host_input_take(KhdaysInputSnapshot *out)
     }
     SDL_LockMutex(input_lock);
     *out = input;
+    if (tap_waiting && !out->touching) {
+        out->touching = 1;
+        out->touch_x = tap_x;
+        out->touch_y = tap_y;
+    }
+    tap_waiting = false;
+    touch_sampled = input.touching;
     out->ds_buttons = khdays_press_edges_take(&edges, input.ds_buttons);
     out->ds_buttons_field = khdays_press_edges_take(&edges_field, input.ds_buttons_field);
     SDL_UnlockMutex(input_lock);
@@ -1957,16 +1982,4 @@ uint16_t khdays_host_buttons(void)
     KhdaysInputSnapshot now;
     khdays_host_input(&now);
     return now.ds_buttons;
-}
-
-int khdays_host_touch(int *x, int *y)
-{
-    KhdaysInputSnapshot now;
-    khdays_host_input(&now);
-    if (!now.touching) {
-        return 0;
-    }
-    *x = now.touch_x;
-    *y = now.touch_y;
-    return 1;
 }

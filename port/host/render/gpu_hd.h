@@ -40,5 +40,8 @@ void khdays_gpu_hd_set_most(uint64_t bytes);
 SDL_GPUBuffer *khdays_gpu_hd_buffer(void);
 /* Counts each upload or move of a picture into the buffer: unchanged, what was drawn into it is still there. */
 uint32_t khdays_gpu_hd_generation(void);
+/* In-place image writes, globally and for one replacement. */
+uint64_t khdays_gpu_hd_writes(void);
+uint64_t khdays_gpu_hd_written_at(uint32_t id);
 
 #endif

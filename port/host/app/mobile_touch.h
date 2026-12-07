@@ -57,6 +57,7 @@ int khdays_mobile_test_slow_ms(void);
 void khdays_mobile_view(SDL_Renderer *, SDL_Rect safe, int width, int height);
 void khdays_mobile_view_at(SDL_Renderer *, SDL_Rect safe, int width, int height, bool top);
 const char *khdays_mobile_view_note(void);
+void khdays_mobile_stylus_page(SDL_Renderer *, SDL_FRect, float radius);
 void khdays_mobile_stylus_rect(SDL_Renderer *, SDL_FRect);
 /* Where a finger is the stylus now, in the window's coordinates (empty: nowhere). */
 void khdays_mobile_stylus_window(SDL_FRect *);

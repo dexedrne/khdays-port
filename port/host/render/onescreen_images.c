@@ -15,6 +15,80 @@ static Picture *pictures;
 static KhdaysShape *placed;
 static size_t picture_capacity, placed_capacity;
 
+/* Most of the lower screen: 3/4 of its columns and of its rows (sonofskywalker3's khdays-358-android beta 13,
+ * render "the lower screen shown whole is drawn at the scale it shows at": LOWER_WHOLE_W/H there). */
+#define LOWER_WHOLE_W 192.0f
+#define LOWER_WHOLE_H 144.0f
+
+/* Whether shape `w` puts most of the lower screen in the picture undimmed: a page (a tutorial's, the load menu's,
+ * a world list's), not the field's crops of it and not a dimmed backdrop (the settings', the save menu's). Its
+ * effects have to be none, so that the window can draw the screen in its place as it is. */
+static int lower_whole_shape(const uint32_t *w)
+{
+    float sw, sh, kx, ky, opacity, fade[4];
+    const uint32_t plain = KOF_LOWER | KOF_3D | KOF_IMAGE | KOF_DIM | KOF_FORCE | KOF_WEIGHT | KOF_MIRROR_X |
+                           KOF_MIRROR_Y | KOF_REPEAT_X | KOF_REPEAT_Y | KOF_SEE_THROUGH | KOF_ROUND;
+    if ((w[KO_FLAGS] & plain) != KOF_LOWER || w[KO_KEY_COUNT] != 0u || w[KO_SEE_THROUGH] != 0u)
+        return 0;
+    memcpy(&sw, w + KO_SRC_W, 4);
+    memcpy(&sh, w + KO_SRC_H, 4);
+    memcpy(&kx, w + KO_SCALE_X, 4);
+    memcpy(&ky, w + KO_SCALE_Y, 4);
+    memcpy(&opacity, w + KO_OPACITY, 4);
+    memcpy(fade, w + KO_FADE, sizeof(fade));
+    /* (a number that is none fails every comparison: such a shape asks for nothing) */
+    if (!(sw >= LOWER_WHOLE_W && sh >= LOWER_WHOLE_H && kx > 0.0f && ky > 0.0f && opacity >= 0.999f))
+        return 0;
+    for (int i = 0; i < 4; ++i) {
+        if (fade[i] > 0.001f)
+            return 0;
+    }
+    return 1;
+}
+
+int khdays_onescreen_lower_scale(const uint32_t *shapes, int count, float shown)
+{
+    int most = 0;
+    for (int i = 0; shapes != NULL && i < count; ++i) {
+        const uint32_t *w = shapes + (size_t)i * KO_WORDS;
+        float kx, ky;
+        if (!lower_whole_shape(w))
+            continue;
+        memcpy(&kx, w + KO_SCALE_X, 4);
+        memcpy(&ky, w + KO_SCALE_Y, 4);
+        {
+            const float k = kx < ky ? kx : ky;
+            const float asked = shown * k;
+            int n = (int)asked;
+            n += (float)n < asked - 0.01f;
+            most = n > most ? n : most;
+        }
+    }
+    return most;
+}
+
+int khdays_onescreen_lower_page(const uint32_t *shapes, int count, float src[4], float dst[4])
+{
+    int page = -1, lowers = 0;
+    for (int i = 0; shapes != NULL && i < count; ++i) {
+        const uint32_t *w = shapes + (size_t)i * KO_WORDS;
+        if (!(w[KO_FLAGS] & KOF_LOWER))
+            continue;
+        ++lowers;
+        if (lower_whole_shape(w))
+            page = i;
+    }
+    /* one shape (the page) and nothing else of the lower screen in the picture: then the pass need not read the
+     * screen at all and the window draws it, whole, at its place and size */
+    if (page < 0 || lowers != 1)
+        return 0;
+    if (src != NULL)
+        memcpy(src, shapes + (size_t)page * KO_WORDS + KO_SRC_X, 4 * sizeof(float));
+    if (dst != NULL)
+        memcpy(dst, shapes + (size_t)page * KO_WORDS + KO_DST_X1, 4 * sizeof(float));
+    return 1;
+}
+
 int khdays_onescreen_information(const KhdaysFramePackage *p, KhdaysSituation *s)
 {
     s->states &= ~(1u << KHDAYS_ST_INFORMATION_MOD);

@@ -89,7 +89,8 @@ static SDL_GPUTexture *pre2d[2];
 static int once_on = 1; /* khdays_gfx_render_set_once */
 static int pre_shared;  /* the card reads and writes pre2d through one binding: else every pixel is composed */
 static SDL_GPUTexture *screen[2];
-static int screen_scale, screen_columns[2]; /* their scale, and each one's width in DS columns */
+static int screen_columns[2]; /* each screen's width in DS columns */
+static int screen_scale_e[2]; /* each screen's own scale (the lower one's larger where it is shown whole: round 13) */
 static SDL_Texture *wrapped[2];
 static SDL_Renderer *wrapped_for[2];
 static SDL_GPUTransferBuffer *upload;
@@ -576,7 +577,7 @@ static void drop_screens(void)
             screen[e] = NULL;
         }
     }
-    screen_scale = 0;
+    screen_scale_e[0] = screen_scale_e[1] = 0;
     screen_columns[0] = screen_columns[1] = 0;
 }
 
@@ -705,16 +706,20 @@ void khdays_gfx_render_close(void)
     device = NULL;
 }
 
-static int screens(int scale, int columns_a)
+static int screens(int scale, int lower, int scale_b, int columns_a)
 {
-    if (scale != screen_scale || columns_a != screen_columns[0]) {
+    const int want[2] = {lower == 0 ? scale_b : scale, lower == 1 ? scale_b : scale};
+    if (screen[0] == NULL || want[0] != screen_scale_e[0] || want[1] != screen_scale_e[1] ||
+        columns_a != screen_columns[0]) {
         drop_screens();
         for (int e = 0; e < 2; ++e) {
             const int columns = e == 0 ? columns_a : KHDAYS_FRAME_W;
+            const int n = want[e];
             screen[e] = make_texture(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
                                      SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE,
-                                     columns * scale, KHDAYS_FRAME_H * scale);
+                                     columns * n, KHDAYS_FRAME_H * n);
             screen_columns[e] = columns;
+            screen_scale_e[e] = n;
             if (screen[e] == NULL) {
                 char why[256];
                 SDL_strlcpy(why, SDL_GetError(), sizeof(why));
@@ -723,7 +728,6 @@ static int screens(int scale, int columns_a)
                 return 0;
             }
         }
-        screen_scale = scale;
     }
     return 1;
 }
@@ -953,8 +957,8 @@ static void hold_capture(const KhdaysFramePackage *p)
     if (drawn_any && drawn_capture && screen[0] != NULL) {
         /* as it was shown: shrunk to the size shown */
         SDL_GPUTexture *const as_shown = screens_shrunk ? shrunk_screen[0].texture : screen[0];
-        const int w = screens_shrunk ? shrunk_screen[0].w : screen_columns[0] * screen_scale;
-        const int h = screens_shrunk ? shrunk_screen[0].h : KHDAYS_FRAME_H * screen_scale;
+        const int w = screens_shrunk ? shrunk_screen[0].w : screen_columns[0] * screen_scale_e[0];
+        const int h = screens_shrunk ? shrunk_screen[0].h : KHDAYS_FRAME_H * screen_scale_e[0];
         if (held == NULL || held_w != w || held_h != h) {
             if (held_wrapped != NULL)
                 SDL_DestroyTexture(held_wrapped);
@@ -1143,6 +1147,11 @@ static void one_reads(const KhdaysOneScreenDraw *one, int upper, const int colum
     if (one->lower_below) {
         out->count[!upper] = -1; /* (the lower screen whole: the window draws it below the picture) */
     }
+    if (one->lower_shown) {
+        /* round 13: the lower screen whole at the scale the window shows it at -- a page (a tutorial's, the load
+         * menu's: gpu_present.c) or the lower screen below the picture. The window draws it; no shape reads it */
+        out->count[!upper] = -1;
+    }
     for (int e = 0; e < 2; ++e) {
         for (int ty = 0; ty < ONE_TILES_Y && out->count[e] >= 0; ++ty) {
             int tx = 0;
@@ -1194,6 +1203,7 @@ static struct {
     uint8_t *sent, *staged; /* what the card was sent last, and this picture's being written */
     uint32_t sent_bytes, room;
     unsigned times;
+    uint64_t checked_writes;
     KeptHow how;
 } kept[2];
 static int keep = 1; /* khdays_gfx_render_set_keep */
@@ -1251,9 +1261,23 @@ static void free_kept(void)
     }
 }
 
+/* The images read by this engine's elements and by the HD tile map shared between engines. */
+static int image_changed(const KhdaysFramePackage *p, int e, uint64_t since)
+{
+    for (uint32_t i = 0; i < p->elements[e].count; ++i) {
+        if (khdays_gpu_hd_written_at(p->elements[e].records[i * KE_WORDS + KE_IMAGE]) > since)
+            return 1;
+    }
+    for (size_t i = 0; i < SDL_arraysize(p->hd2d); ++i) {
+        if (p->hd2d[i] && khdays_gpu_hd_written_at((p->hd2d[i] >> 20) - 1u) > since)
+            return 1;
+    }
+    return 0;
+}
+
 /* 1 when engine e's screen is what composing its `parts` with `cp` now would make, so its pass can be left
  * out. */
-static int kept_screen(int e, const Compose2dParams *cp, int (*parts)[4], int part_count)
+static int kept_screen(const KhdaysFramePackage *p, int e, const Compose2dParams *cp, int (*parts)[4], int part_count)
 {
     KeptHow now;
     if (!keep || cp->source3d != 0u || kept[e].sent_bytes == 0) {
@@ -1264,11 +1288,15 @@ static int kept_screen(int e, const Compose2dParams *cp, int (*parts)[4], int pa
     now.cp = *cp;
     memcpy(now.parts, parts, sizeof(parts[0]) * (size_t)part_count);
     now.part_count = part_count;
-    now.hd_generation = khdays_gpu_hd_generation();
+    const uint64_t writes = khdays_gpu_hd_writes();
+    now.hd_generation = khdays_gpu_hd_generation() - (uint32_t)writes; /* moves and uploads of new images */
     now.sequence_draws = khdays_sequence_gpu_draws();
     now.hd = khdays_gpu_hd_buffer();
     now.texture = screen[e];
-    if (kept[e].ok && !kept[e].stale && memcmp(&kept[e].how, &now, sizeof(now)) == 0) {
+    const uint64_t previous = kept[e].checked_writes;
+    kept[e].checked_writes = writes;
+    if (kept[e].ok && !kept[e].stale && memcmp(&kept[e].how, &now, sizeof(now)) == 0 &&
+        (previous == writes || !image_changed(p, e, previous))) {
         ++kept[e].times;
         return 1;
     }
@@ -1302,6 +1330,12 @@ static int draw(const KhdaysFramePackage *p, int scale, int scale3d, int raster,
     /* the one-screen picture showing engine A, the lower screen, whole with its 3D (the story's Panels page:
      * onescreen.c camp_cards): its 2D composed with the 3D, as two screens are, not apart from it */
     const int whole_a = one != NULL && one->lower_whole && p->upper != 0;
+    /* Round 13 (from sonofskywalker3's khdays-358-android beta 13: "the lower screen shown whole is drawn at the
+     * scale it shows at"): the lower screen's engine composed at the scale the window shows that screen at, the
+     * picture's own 2D as before. No shape reads it then -- the window draws it, whole, at its size
+     * (gpu_present.c; one_reads counts it below) -- so the one-screen pass samples it at no scale but this one. */
+    const int lower_engine = one != NULL ? !p->upper : 1;
+    const int scale_b = one != NULL && one->lower_shown > scale ? one->lower_shown : scale;
     int columns_a;
     const uint32_t shape_bytes = one != NULL ? (uint32_t)one->shape_count * KO_WORDS * 4u : 0u;
     const uint32_t key_bytes = one != NULL ? (uint32_t)one->key_count * 4u : 0u;
@@ -1332,8 +1366,10 @@ static int draw(const KhdaysFramePackage *p, int scale, int scale3d, int raster,
         SDL_SetError("the 3D at that resolution is not drawn");
         return 0;
     }
-    if (layers && one == NULL && raster_columns > KHDAYS_FRAME_W) {
-        wide = (uint32_t)(raster_columns - KHDAYS_FRAME_W) / 2u; /* as wide as its 3D, no HUD piece moved */
+    /* A stacked menu can receive the last wide one-screen frame during a turn. Its DS columns
+     * stay centred in the actual raster target, as they do for a captured layer. */
+    if (one == NULL && raster_columns >= KHDAYS_FRAME_W && (layers || (p->wants & KHDAYS_WANT_SITUATION))) {
+        wide = (uint32_t)(raster_columns - KHDAYS_FRAME_W) / 2u;
     }
     columns_a = KHDAYS_FRAME_W + 2 * (int)wide;
     if (raster && raster_columns != (one != NULL ? one->columns : columns_a)) {
@@ -1349,7 +1385,7 @@ static int draw(const KhdaysFramePackage *p, int scale, int scale3d, int raster,
     int hud_columns = 0;
     const int hud = raster && scale3d < scale && khdays_raster3d_hud_targets(&hud_color, &hud_attr, &hud_columns) &&
                     hud_columns == raster_columns;
-    if (device == NULL || !(p->wants & KHDAYS_WANT_2D) || !screens(scale, columns_a)) {
+    if (device == NULL || !(p->wants & KHDAYS_WANT_2D) || !screens(scale, lower_engine, scale_b, columns_a)) {
         if (device != NULL && !(p->wants & KHDAYS_WANT_2D)) {
             SDL_SetError("the package has no 2D descriptions");
         }
@@ -1474,6 +1510,11 @@ static int draw(const KhdaysFramePackage *p, int scale, int scale3d, int raster,
             /* engine A whole, its 3D in it (whole_a), without the master brightness: the port's screen draws the
              * game's fade itself */
             ((uint32_t *)out)[KD_MASTER] = 0;
+        } else if (one != NULL && e == lower_engine && one->lower_shown > 0) {
+            /* round 13: the lower screen the window draws itself (lower_shown), whole, at the size it is shown:
+             * composed as a finished screen, its own master brightness in it (the picture's rule brightens the
+             * shapes it draws, and this screen is no shape of it), still in 8 bits */
+            ((uint32_t *)out)[KD_FLAGS] |= KDF_FINE;
         } else if (one != NULL) {
             /* the one-screen picture's sources: the 2D apart from the 3D, in 8 bits, no master brightness */
             ((uint32_t *)out)[KD_FLAGS] |= KDF_SPLIT | KDF_FINE;
@@ -1757,21 +1798,23 @@ static int draw(const KhdaysFramePackage *p, int scale, int scale3d, int raster,
             }
         }
         SDL_zero(cp);
-        cp.scale = (uint32_t)scale;
-        cp.width = (uint32_t)(screen_columns[e] * scale);
-        cp.height = (uint32_t)(KHDAYS_FRAME_H * scale);
+        /* round 13: the lower screen's engine at the scale the window shows that screen at (scale_b) */
+        const int n_engine = e == lower_engine ? scale_b : scale;
+        cp.scale = (uint32_t)n_engine;
+        cp.width = (uint32_t)(screen_columns[e] * n_engine);
+        cp.height = (uint32_t)(KHDAYS_FRAME_H * n_engine);
         /* The one-screen picture's 2D (composed apart from its 3D) reads the 3D
          * drawn as wide as the picture, with the DS's 256 columns in its middle,
          * to know where the game's 3D is transparent (kd_split). */
         cp.source3d = e != 0 ? 0u : raster ? 2u : one != NULL && !whole_a ? 0u : has3d ? 1u : 0u;
         cp.offset3d = e == 0 && raster && one != NULL ? (uint32_t)(raster_columns - KHDAYS_FRAME_W) / 2u : 0u;
-        cp.scale3d = e == 0 && raster ? (uint32_t)scale3d : (uint32_t)scale;
+        cp.scale3d = e == 0 && raster ? (uint32_t)scale3d : (uint32_t)n_engine;
         cp.width3d = e == 0 && raster ? (uint32_t)(raster_columns * scale3d) : cp.width;
         cp.height3d = e == 0 && raster ? (uint32_t)(KHDAYS_FRAME_H * scale3d) : cp.height;
         cp.smooth3d = (uint32_t)smooth3d;
         cp.hud3d = (uint32_t)(e == 0 && hud);
-        cp.hud_width = (uint32_t)(raster_columns * scale);
-        cp.hud_height = (uint32_t)(KHDAYS_FRAME_H * scale);
+        cp.hud_width = (uint32_t)(raster_columns * n_engine);
+        cp.hud_height = (uint32_t)(KHDAYS_FRAME_H * n_engine);
         if (e == 0 && raster) {
             const uint8_t *io3d = p->io3d;
             cp.disp3dcnt = p->disp3dcnt;
@@ -1788,7 +1831,7 @@ static int draw(const KhdaysFramePackage *p, int scale, int scale3d, int raster,
                 cp.fog_table[i] = io32(io3d, 0x60 + 4u * (unsigned)i);
             }
         }
-        if (kept_screen(e, &cp, parts, part_count)) {
+        if (kept_screen(p, e, &cp, parts, part_count)) {
             continue; /* the screen as it was composed: nothing it is made of changed */
         }
         in[0] = desc[e];
@@ -1811,7 +1854,8 @@ static int draw(const KhdaysFramePackage *p, int scale, int scale3d, int raster,
          * PASS_READ): for a screen whose dots mostly are the same all over -- one that reads no 3D, or the
          * one-screen picture's source, which leaves the 3D's places out. Not below 3x, nor wider than the DS. */
         const int split = one != NULL && !(e == 0 && whole_a);
-        const int once = once_on && pre_shared && scale >= ONCE_SCALE_LEAST && screen_columns[e] == KHDAYS_FRAME_W &&
+        const int once = once_on && pre_shared && n_engine >= ONCE_SCALE_LEAST &&
+                         screen_columns[e] == KHDAYS_FRAME_W &&
                          (cp.source3d == 0u || split);
         if (once) {
             io[2].cycle = false; /* (not written by this pass: made anew by the next) */
@@ -2066,7 +2110,8 @@ SDL_Texture *khdays_gfx_render_texture(SDL_Renderer *renderer, int engine)
         Shrunk *s = &shrunk_screen[engine];
         return wrap(renderer, s->texture, s->w, s->h, &s->wrapped, &s->wrapped_for);
     }
-    return wrap(renderer, screen[engine], screen_columns[engine] * screen_scale, KHDAYS_FRAME_H * screen_scale,
+    return wrap(renderer, screen[engine], screen_columns[engine] * screen_scale_e[engine],
+                KHDAYS_FRAME_H * screen_scale_e[engine],
                 &wrapped[engine], &wrapped_for[engine]);
 }
 
@@ -2124,8 +2169,8 @@ uint32_t *khdays_gfx_render_read(int engine, int *width, int *height)
     } else {
         const int e = engine == 1 ? 1 : 0;
         texture = screens_shrunk ? shrunk_screen[e].texture : screen[e];
-        w = screens_shrunk ? shrunk_screen[e].w : screen_columns[e] * screen_scale;
-        h = screens_shrunk ? shrunk_screen[e].h : KHDAYS_FRAME_H * screen_scale;
+        w = screens_shrunk ? shrunk_screen[e].w : screen_columns[e] * screen_scale_e[e];
+        h = screens_shrunk ? shrunk_screen[e].h : KHDAYS_FRAME_H * screen_scale_e[e];
     }
     const Uint32 bytes = (Uint32)(w * h * 4);
     SDL_GPUTransferBufferCreateInfo info;

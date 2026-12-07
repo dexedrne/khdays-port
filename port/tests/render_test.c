@@ -22,21 +22,22 @@ int khdays_game_pause_kh2_showing(void)
 
 /* gpu_raster3d.c draws the textures mods put in the game's place
  * (runtime/mods/textures.c); the recordings draw the game's own. */
+static uint32_t changed_texel, revision;
+static const KhdaysTextureReplacement mutable_image = {1, 1, &changed_texel, 0};
+
 int khdays_textures_replacements(void)
 {
-    return 0;
+    return revision != 0;
 }
 
 const KhdaysTextureReplacement *khdays_textures_replacement(int id)
 {
-    (void)id;
-    return NULL;
+    return revision && id == 0 ? &mutable_image : NULL;
 }
 
 uint32_t khdays_textures_version(int id)
 {
-    (void)id;
-    return 0;
+    return id == 0 ? revision : 0;
 }
 
 void khdays_textures_read_begin(int id)
@@ -235,6 +236,48 @@ static int kept_as_composed(KhdaysFramePackage *p, const char *name)
         SDL_free(anew[e]);
     }
     return same;
+}
+
+/* Rewriting a HUD image does not invalidate the other engine until its tiles reference the image. */
+static int check_image_rewrites(KhdaysFramePackage *p)
+{
+    const unsigned samples = 24;
+    // This final replay supplies its own image registry.
+    uint32_t hud[KE_WORDS] = {[KE_SLOT] = KES_DIRECT, [KE_IW] = 1, [KE_IH] = 1};
+    const float extent = 16.0f;
+    memcpy(&hud[KE_W], &extent, sizeof(extent));
+    memcpy(&hud[KE_H], &extent, sizeof(extent));
+    p->elements[0].records = hud;
+    p->elements[0].count = p->desc2d[0][KD_ELEMENTS] = 1;
+    p->elements[1].count = p->desc2d[1][KD_ELEMENTS] = 0;
+    SDL_zeroa(p->hd2d);
+    for (size_t i = 0; i < SDL_arraysize(p->hd2d_version); ++i)
+        ++p->hd2d_version[i];
+    ++revision;
+    if (!khdays_gfx_render_draw(p, 2, 2, 0))
+        return 0;
+    const unsigned before = khdays_gfx_render_kept(1);
+    const Uint64 start = SDL_GetTicksNS();
+    for (unsigned i = 0; i < samples; ++i) {
+        changed_texel = 0xff000000u | ++revision;
+        if (!khdays_gfx_render_draw(p, 2, 2, 0))
+            return 0;
+    }
+    int w, h;
+    uint32_t *pixels = khdays_gfx_render_read(1, &w, &h);
+    if (!pixels)
+        return 0;
+    SDL_free(pixels);
+    const unsigned hits = khdays_gfx_render_kept(1) - before;
+    printf("unreferenced image updates: %u/%u lower screens reused, %.2f ms/frame at 2x\n",
+           hits, samples, (double)(SDL_GetTicksNS() - start) / 1e6 / samples);
+    p->hd2d[0] = 1u << 20; /* tile references image zero */
+    ++p->hd2d_version[0];
+    int ok = khdays_gfx_render_draw(p, 2, 2, 0);
+    const unsigned previous = khdays_gfx_render_kept(1);
+    changed_texel = 0xff000000u | ++revision;
+    ok = ok && khdays_gfx_render_draw(p, 2, 2, 0) && khdays_gfx_render_kept(1) == previous;
+    return ok && hits == samples;
 }
 
 /* A shape of the one-screen picture (gfx/onescreen.h): `src` (x, y, w, h) of a screen at `dst` (x1, y1, x2, y2),
@@ -644,6 +687,8 @@ int main(int argc, char **argv)
             failures += !kept_as_composed(recorded, names[f]);
             failures += !parts_as_whole(recorded, names[f]);
             failures += !once_as_each(recorded, names[f], (p->wants & KHDAYS_WANT_3D) != 0 && p->info[0].is3d);
+            if (f + 1 == name_count)
+                failures += !check_image_rewrites(recorded);
         }
         SDL_free(data);
     }

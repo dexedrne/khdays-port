@@ -14,6 +14,7 @@
 #include "../movies/movie_subtitles.h"
 #include "../../runtime/menus/newgame.h"
 #include "onescreen.h"
+#include "onescreen_images.h"
 #include "picture_pace.h"
 #include "png_io.h"
 #include "two_screens.h"
@@ -27,6 +28,7 @@
 #include "../../runtime/display/frame_package.h"
 #include "../../runtime/movies/movie_hd.h"
 #include "../../runtime/core/session_log.h"
+#include "../settings/settings_ui.h"
 #include "../../runtime/mods/textures.h"
 #include "../../gfx/g3d_interp.h"
 
@@ -88,6 +90,7 @@ static int lost_error(void)
 }
 
 static int scale_now(void);
+static float shown_scale(void); /* (the window's pixels a DS dot the picture is shown at) */
 
 static void check_lost(void)
 {
@@ -414,6 +417,10 @@ static int side_by_side(void)
  * whole inside the safe area; movie_picture the same for the movies. */
 static int fill_now(void)
 {
+    /* The connection prompt spans the upper screen, including both outer text margins. */
+    if ((khdays_onescreen_states() & (1u << KHDAYS_ST_CONNECTION_ERROR)) && khdays_mobile_portrait(window)) {
+        return 0;
+    }
     return video.one_screen && (khdays_onescreen_scene() == KHDAYS_SIT_MOVIE ? !video.movies_fit : !video.picture_fit);
 }
 
@@ -556,6 +563,111 @@ static int split_layout(int made, float share, Split *o)
 static int split_now(int made, Split *o)
 {
     return split_share > 0.0f && split_layout(made, split_share, o);
+}
+
+/* Round 13 (owner 2026-11-24, from sonofskywalker3's khdays-358-android beta 13: "the lower screen shown whole is
+ * drawn at the scale it shows at"): a page -- a tutorial's, the load menu's, a world list's -- is the lower screen
+ * shown whole in the picture, and it was composed at the 2D's capped scale and enlarged by the window, its text
+ * soft. Such a page is drawn by the window now, from the lower screen composed at the scale the window shows it
+ * at (gfx_render.h lower_shown), in its place in the picture; the pass leaves it out. KHDAYS_LOWER_WHOLE=0 keeps
+ * the setting everywhere, to compare. */
+#ifndef LOWER_SCALE_MOST
+#define LOWER_SCALE_MOST 16 /* the largest the lower screen is composed at: 4096 x 3072, memory kept in bounds */
+#endif
+static struct {
+    int on;
+    int engine;   /* the engine on the lower screen */
+    float src[4]; /* the page's part of that screen, DS dots */
+    float dst[4]; /* its place in the picture, DS dots */
+} lower_page;
+
+/* Whole lower-screen pages embedded in the one-screen picture (title, tutorial, mission list).
+ * Small HUD cutouts and dim backdrops leave the floating controls available. */
+static SDL_FRect embedded_lower;
+static float embedded_round;
+
+static void find_embedded_lower(const KhdaysComposition *c)
+{
+    SDL_zero(embedded_lower);
+    for (int i = c->shape_count - 1; i >= 0; --i) {
+        const uint32_t *w = c->shapes[i].words;
+        float src[4], dst[4];
+        if ((w[KO_FLAGS] & (KOF_LOWER | KOF_IMAGE | KOF_DIM | KOF_3D)) != KOF_LOWER)
+            continue;
+        SDL_memcpy(src, w + KO_SRC_X, sizeof(src));
+        if (src[0] != 0 || src[1] != 0 || src[2] != W || src[3] != H)
+            continue;
+        SDL_memcpy(dst, w + KO_DST_X1, sizeof(dst));
+        embedded_lower = (SDL_FRect){dst[0], dst[1], dst[2] - dst[0], dst[3] - dst[1]};
+        embedded_round = 0;
+        if (w[KO_FLAGS] & KOF_ROUND)
+            SDL_memcpy(&embedded_round, w + KO_ROUND, sizeof(embedded_round));
+        return;
+    }
+}
+
+static int lower_whole_wanted(void)
+{
+    static int wanted = -1;
+    if (wanted < 0) {
+        const char *v = SDL_getenv("KHDAYS_LOWER_WHOLE");
+        wanted = !(v != NULL && v[0] == '0');
+    }
+    return wanted;
+}
+
+/* Round 14: held upright, the cutscene subtitles drawn as large as the phone's own text (60 pixels of
+ * glyph ink, the mission panel's) instead of the file's (a video's or the game's own). Each off keeps
+ * them as they were, to compare (KHDAYS_SUBTITLE_SCALE=0: the HD videos'; KHDAYS_MOVIE_TEXT_SCALE=0:
+ * the game's own movie text). */
+static int subtitle_scale_wanted(void)
+{
+    static int wanted = -1;
+    if (wanted < 0) {
+        const char *v = SDL_getenv("KHDAYS_SUBTITLE_SCALE");
+        wanted = !(v != NULL && v[0] == '0');
+    }
+    return wanted;
+}
+
+/* The engine's scale the page is shown at: the window's pixels a DS dot of the picture, the shape's own scale
+ * times it, rounded up (khdays_onescreen_lower_scale), `LOWER_SCALE_MOST` at most. The larger of the presentation's
+ * two scales to the window: on the phone the picture covers it (OVERSCAN), and a page composed a little finer than
+ * a fitted picture is drawn is only memory (the window draws it at its own size either way). */
+static int lower_page_scale(const uint32_t *shapes, int count)
+{
+    int pw = 0, ph = 0, n;
+    float sx, sy, shown;
+    if (window == NULL || columns <= 0) {
+        return 0;
+    }
+    picture_area(&pw, &ph);
+    if (pw <= 0 || ph <= 0) {
+        return 0;
+    }
+    sx = (float)pw / (float)columns;
+    sy = (float)ph / (float)H;
+    shown = SDL_max(sx, sy);
+    if (shown < 1.0f) {
+        return 0;
+    }
+    n = khdays_onescreen_lower_scale(shapes, count, shown);
+    if (n > LOWER_SCALE_MOST) {
+        n = LOWER_SCALE_MOST;
+    }
+    if (n > 0) {
+        /* (once a scale: what a page is composed at, and the window it is for) */
+        static int last_n = -1, last_pw = -1, last_ph = -1;
+        if ((n != last_n || pw != last_pw || ph != last_ph) && khdays_log_on()) {
+            last_n = n;
+            last_pw = pw;
+            last_ph = ph;
+            khdays_log("graphics: the lower screen shown whole at %dx (the window %dx%d pixels, the picture %d "
+                       "columns, %.2f pixels a DS dot)",
+                       n, pw, ph, columns, (double)shown);
+        }
+    }
+    return n;
 }
 
 /* FILL: where draw_fill puts a picture `made` DS columns wide in the presentation (`columns` wide, `*rows`
@@ -1723,6 +1835,86 @@ int khdays_present_fps(int *pictures)
     return video.show_fps;
 }
 
+/* The session log's speed line, every SPEED_EVERY_NS of pictures (from sonofskywalker3's khdays-358-android beta 13,
+ * log "a speed line every 20 seconds of play"): the pictures a second, the game's VBlanks a second beside them (a
+ * game at full speed under slow pictures is the card's work, not the game's), the longest wait between two
+ * pictures, and what they were drawn with -- the screens as shown, each screen's 2D scale and the 3D's as used (not
+ * as set: the phone's cap, a lower screen shown whole), a mod's finer tiles, the picture's pace and antialiasing.
+ * A log a player sends in then says by itself whether a slow device is held back by the game or by its graphics
+ * card. A wait over SPEED_AWAY_NS (the app put away, a loading) or the settings menu (it draws while the game
+ * stands still) starts the count again. */
+#define SPEED_EVERY_NS 20000000000u
+#define SPEED_AWAY_NS 2000000000u
+static struct {
+    Uint64 since, last, gap_most;
+    unsigned pictures, finer, by_card;
+    uint32_t first_frame, first_vblanks;
+    /* as the last picture was drawn */
+    int n2d, n2d_b, n3d, hd_tiles;
+    const char *screens;
+} speed;
+
+/* The screens as the pictures are drawn (the session log's speed line): what the composition shows. */
+static const char *screens_shown(void)
+{
+    if (!video.one_screen) {
+        return "two screens";
+    }
+    if (one_kind == KHDAYS_SCREENS_SIDE_BY_SIDE) {
+        return "one screen, both side by side";
+    }
+    if (one_kind == KHDAYS_SCREENS_STACKED) {
+        return "one screen, both stacked";
+    }
+    return "one screen";
+}
+
+static void speed_drew(const char *screens, int n2d, int n2d_b, int n3d, int finer)
+{
+    speed.screens = screens;
+    speed.n2d = n2d;
+    speed.n2d_b = n2d_b;
+    speed.n3d = n3d;
+    speed.hd_tiles = finer;
+    ++speed.by_card;
+    speed.finer += finer != 0;
+}
+
+static void speed_count(void)
+{
+    const Uint64 now = SDL_GetTicksNS();
+    const uint32_t vblanks = khdays_events_vblank_count();
+    if (!khdays_log_on() || latest == NULL) {
+        return;
+    }
+    if (speed.since == 0 || now - speed.last > SPEED_AWAY_NS || khdays_settings_is_open()) {
+        speed.since = speed.last = now;
+        speed.gap_most = 0;
+        speed.pictures = speed.finer = speed.by_card = 0;
+        speed.first_frame = latest->frame;
+        speed.first_vblanks = vblanks;
+        return;
+    }
+    ++speed.pictures;
+    speed.gap_most = SDL_max(speed.gap_most, now - speed.last);
+    speed.last = now;
+    if (now - speed.since >= SPEED_EVERY_NS) {
+        const double s = (double)(now - speed.since) / 1e9;
+        khdays_log("speed: %.0f pictures a second, the game's VBlanks %.0f, the longest wait %.0f ms, over %.0f s; "
+                   "%s, the 2D at %dx (the lower screen's at %dx), the 3D at %dx; the card's 2D composed %u "
+                   "pictures, %u with a mod's finer tiles; %s pace, antialiasing %s, the picture rate %s",
+                   speed.pictures / s, (double)(vblanks - speed.first_vblanks) / s, (double)speed.gap_most / 1e6, s,
+                   speed.screens != NULL ? speed.screens : "?", speed.n2d, speed.n2d_b, speed.n3d, speed.by_card,
+                   speed.finer, video.picture_ds ? "the DS's" : "smooth", video.antialiasing > 1 ? "on" : "off",
+                   khdays_pace_name(pace_level(), screen_most_refreshes()));
+        speed.since = now;
+        speed.gap_most = 0;
+        speed.pictures = speed.finer = speed.by_card = 0;
+        speed.first_frame = latest->frame;
+        speed.first_vblanks = vblanks;
+    }
+}
+
 /* The game's pause over an HD scene's paused video: the video's picture as RGBA, taken once a pause
  * (-1 when none could be), in two buffers used in turn, so the next pause's picture is a backdrop
  * the card has not kept (gfx_render.c knows a backdrop by its address). */
@@ -2200,6 +2392,7 @@ static void present_now(const KhdaysFramePackage *p, int first)
         int drawn, picture = 0;
 #ifdef KHDAYS_MOBILE
         int hud_framed = 0;
+        lower_page.on = 0; /* (set below, for a picture whose lower screen is a page shown whole: round 13) */
 #endif
         SDL_zero(composition);
         SDL_zero(one);
@@ -2228,6 +2421,20 @@ static void present_now(const KhdaysFramePackage *p, int first)
             khdays_onescreen_prepare(p, wide > W ? wide : W, &composition, &one);
 #ifdef KHDAYS_MOBILE
             split_share = composition.screens == KHDAYS_SCREENS_UPPER ? composition.lower_below : 0.0f;
+            if (split_share > 0.0f && lower_whole_wanted()) {
+                /* round 13: the lower screen below the picture (round 12's world selector) is drawn at the size it
+                 * is shown there too, not the 2D's capped scale enlarged */
+                Split sp;
+                if (split_layout(wide > W ? wide : W, split_share, &sp)) {
+                    int ow = 0, oh = 0;
+                    if (window != NULL && SDL_GetWindowSizeInPixels(window, &ow, &oh) && ow > 0 && oh > 0) {
+                        const float s = SDL_max((float)ow / (float)columns, (float)oh / (float)sp.rows);
+                        int n = (int)SDL_ceilf(sp.lower_at.w * s / (float)W - 0.01f);
+                        n = n < 1 ? 1 : n > LOWER_SCALE_MOST ? LOWER_SCALE_MOST : n;
+                        one.lower_shown = n;
+                    }
+                }
+            }
             ds_movie_text = NULL;
             if (khdays_onescreen_scene() == KHDAYS_SIT_MOVIE && movies_fill_now() && !lower_view &&
                 khdays_subtitles_shown() && !khdays_movie_hd_showing()) {
@@ -2238,6 +2445,39 @@ static void present_now(const KhdaysFramePackage *p, int first)
             note_hud_pieces(&composition, wide > W ? wide : W,
                             hud_framed && (composition.screens == KHDAYS_SCREENS_UPPER ||
                                            composition.screens == KHDAYS_SCREENS_LOWER));
+            /* Round 13: a page (a tutorial's, the load menu's, a world list's) is the lower screen shown whole in
+             * the picture. It is drawn by the window from that screen composed at the scale it is shown at
+             * (gfx_render.h lower_shown); the pass leaves it out, so it is not read at the 2D's capped scale.
+             * KHDAYS_LOWER_WHOLE=0 keeps the setting everywhere, to compare. */
+            lower_page.on = 0;
+            if (lower_whole_wanted() && composition.shape_count > 0 &&
+                (composition.screens == KHDAYS_SCREENS_UPPER || composition.screens == KHDAYS_SCREENS_LOWER)) {
+                const uint32_t *words = (const uint32_t *)(const void *)composition.shapes;
+                float src[4], dst[4];
+                if (khdays_onescreen_lower_page(words, composition.shape_count, src, dst)) {
+                    const int lower_scale = lower_page_scale(words, composition.shape_count);
+                    if (lower_scale > 0 && composition.shape_count < 97) {
+                        /* the composition's shapes without the page (the only lower one) */
+                        static KhdaysShape page_shapes[96];
+                        int kept = 0;
+                        for (int i = 0; i < composition.shape_count; ++i) {
+                            if (composition.shapes[i].words[KO_FLAGS] & KOF_LOWER) {
+                                continue;
+                            }
+                            if (kept < (int)(sizeof(page_shapes) / sizeof(page_shapes[0]))) {
+                                page_shapes[kept++] = composition.shapes[i];
+                            }
+                        }
+                        one.shapes = (const uint32_t *)(const void *)page_shapes;
+                        one.shape_count = kept;
+                        one.lower_shown = lower_scale;
+                        lower_page.on = 1;
+                        lower_page.engine = !p->upper;
+                        SDL_memcpy(lower_page.src, src, sizeof(lower_page.src));
+                        SDL_memcpy(lower_page.dst, dst, sizeof(lower_page.dst));
+                    }
+                }
+            }
 #endif
             one_kind = composition.screens;
             picture = one_kind == KHDAYS_SCREENS_UPPER || one_kind == KHDAYS_SCREENS_LOWER;
@@ -2271,6 +2511,9 @@ static void present_now(const KhdaysFramePackage *p, int first)
                 khdays_raster3d_use_list(NULL, NULL);
                 return;
             }
+#ifdef KHDAYS_MOBILE
+            find_embedded_lower(&composition);
+#endif
         }
         /* a mod's tiles are drawn at full resolution even without 3D, or they would come out blurred */
         const int hd_tiles = has_hd_tiles(p);
@@ -2280,7 +2523,16 @@ static void present_now(const KhdaysFramePackage *p, int first)
         const int blend_frame = khdays_gfx_render_capture_frame(p);
         const int can_raster = raster_ready && !(port2d_mode == 2 && n == 1 && columns_now() == W) &&
                                n != refused_scale && (p->wants & KHDAYS_WANT_3D) && (p->info[0].is3d || blend_frame);
-        const int n2d = scale2d_now(n);
+        int n2d = scale2d_now(n);
+#ifdef KHDAYS_MOBILE
+        if (video.one_screen && one_kind == KHDAYS_SCREENS_STACKED && khdays_mobile_portrait(window) &&
+            lower_whole_wanted()) {
+            int w, h;
+            picture_area(&w, &h);
+            const float scale = SDL_min((float)w / W, (float)h / (2 * H));
+            n2d = SDL_max(n2d, SDL_min(LOWER_SCALE_MOST, (int)SDL_ceilf(scale)));
+        }
+#endif
         khdays_gpu_hd_next_frame(); /* (what the last picture drew may leave the card) */
         /* the 3D coarser than the 2D (an internal resolution below the window's): the HUD's polygons (the
          * command menu) drawn apart at the 2D's scale, as sharp as the rest of the HUD */
@@ -2348,6 +2600,8 @@ static void present_now(const KhdaysFramePackage *p, int first)
         if (drawn) {
             port2d_drawn = 1;
             port2d_upper = p->upper;
+            /* (the session log's settings: a page's lower screen at the scale it is shown at, else the 2D's) */
+            speed_drew(screens_shown(), n2d, one.lower_shown > n2d ? one.lower_shown : n2d, n, hd_tiles);
             latest_drawn_by_card = raster;
             khdays_raster3d_use_list(NULL, NULL);
             if (port2d_mode == 2 && !blend_frame) { /* a screen blend's frame is not the DS's picture */
@@ -2447,7 +2701,13 @@ float khdays_host_camera_zoom(void)
 
 #ifdef KHDAYS_MOBILE
 static int mobile_layout;
-static SDL_FRect stylus_rect;
+static SDL_FRect stylus_rect, embedded_at;
+
+static void place_embedded_lower(SDL_FRect picture, float scale)
+{
+    embedded_at = (SDL_FRect){picture.x + embedded_lower.x * scale, picture.y + embedded_lower.y * scale,
+                              embedded_lower.w * scale, embedded_lower.h * scale};
+}
 static bool drawing_mobile;
 /* Where the last picture drawn put the game's picture and the lower-screen view: in the logical
  * presentation as drawn, then (khdays_present_draw) in the window's pixels, for the report. */
@@ -2678,20 +2938,24 @@ static void draw_hd_movie(void)
         SDL_RenderTexture(renderer, hd_movie, NULL, NULL);
         if (khdays_subtitles_shown()) {
             SDL_FRect at;
+            /* round 14: held upright, the phone's own text size for the lines the video's file has small
+             * (the mission panel's, 56-64 pixels of glyph); lying or on a desktop, the file's own size */
+            const float least_ink =
+                window != NULL && khdays_mobile_portrait(window) && subtitle_scale_wanted() ? 60.0f : 0.0f;
             if (movies_fill_now() && in_safe_area((float)hd_movie_w, (float)hd_movie_h, &at)) {
                 const SDL_Rect port = {(int)at.x, (int)at.y, (int)at.w, (int)at.h};
                 SDL_SetRenderViewport(renderer, &port);
-                khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, port.w, port.h);
+                khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, port.w, port.h, least_ink);
                 out_of_safe_area();
             } else {
-                khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, hd_movie_w, hd_movie_h);
+                khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, hd_movie_w, hd_movie_h, 0.0f);
             }
         }
 #else
         present_size(hd_movie_w, hd_movie_h);
         SDL_RenderTexture(renderer, hd_movie, NULL, NULL);
         if (khdays_subtitles_shown()) {
-            khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, hd_movie_w, hd_movie_h);
+            khdays_movie_subtitles_draw(renderer, hd_movie_time, hd_movie_fps, hd_movie_w, hd_movie_h, 0.0f);
         }
 #endif
         darken(1.0f - hd_movie_level);
@@ -2827,6 +3091,7 @@ static void draw_fill(SDL_Texture *pic, const SDL_FRect *from, int made, int com
         stylus_rect = (SDL_FRect){at.x + ((float)made - (float)W) / 2 * k, at.y, (float)W * k, (float)H * k};
     }
     if (composed) {
+        place_embedded_lower(at, k);
         float r[4];
         lower_view_shown = one_kind == KHDAYS_SCREENS_UPPER && khdays_composition_lower_view_rect(r);
         if (lower_view_shown) {
@@ -2924,6 +3189,49 @@ static void draw_split(SDL_Texture *pic, int made, const Split *sp, SDL_Texture 
 }
 #endif
 
+#ifdef KHDAYS_MOBILE
+/* Round 13: the page (the lower screen shown whole) drawn by the window at the size it is shown -- a tutorial's
+ * page, the load menu -- from that screen composed at the window's scale (gfx_render.h lower_shown), into its
+ * place in the picture, `pic_at` (the picture's own place in the presentation, `made` DS columns wide). */
+static void draw_lower_page(const SDL_FRect *pic_at, int made)
+{
+    SDL_Texture *lower;
+    float tw = 0.0f, th = 0.0f, x0, y0, x1, y1, sw, sh, wsrc, hsrc;
+    SDL_FRect from, dst;
+    if (!lower_page.on || pic_at == NULL || made <= 0 || pic_at->w <= 0.0f || pic_at->h <= 0.0f) {
+        return;
+    }
+    lower = khdays_gfx_render_texture(renderer, lower_page.engine);
+    if (lower == NULL || !SDL_GetTextureSize(lower, &tw, &th) || tw <= 0.0f || th <= 0.0f) {
+        return;
+    }
+    /* the page's place, cut to the picture */
+    x0 = SDL_max(0.0f, lower_page.dst[0]);
+    y0 = SDL_max(0.0f, lower_page.dst[1]);
+    x1 = SDL_min((float)made, lower_page.dst[2]);
+    y1 = SDL_min((float)H, lower_page.dst[3]);
+    if (x1 <= x0 || y1 <= y0) {
+        return;
+    }
+    sw = lower_page.dst[2] - lower_page.dst[0];
+    sh = lower_page.dst[3] - lower_page.dst[1];
+    wsrc = lower_page.src[2];
+    hsrc = lower_page.src[3];
+    if (sw <= 0.0f || sh <= 0.0f || wsrc <= 0.0f || hsrc <= 0.0f) {
+        return;
+    }
+    /* its source, cut as its place was: the screen's texels are its scale's a DS dot */
+    from = (SDL_FRect){(lower_page.src[0] + (x0 - lower_page.dst[0]) * (wsrc / sw)) * tw / (float)W,
+                       (lower_page.src[1] + (y0 - lower_page.dst[1]) * (hsrc / sh)) * th / (float)H,
+                       (x1 - x0) * (wsrc / sw) * tw / (float)W, (y1 - y0) * (hsrc / sh) * th / (float)H};
+    dst = (SDL_FRect){pic_at->x + x0 * pic_at->w / (float)made, pic_at->y + y0 * pic_at->h / (float)H,
+                      (x1 - x0) * pic_at->w / (float)made, (y1 - y0) * pic_at->h / (float)H};
+    SDL_SetTextureScaleMode(lower, mode_for(lower, x1 - x0, y1 - y0));
+    SDL_RenderTexture(renderer, lower, &from, &dst);
+    draw_way = "the one-screen picture, the page from the lower screen at the size it is shown";
+}
+#endif
+
 /* A screen's place as an SDL rectangle. */
 static SDL_FRect at_place(KhdaysScreenPlace p)
 {
@@ -2937,6 +3245,7 @@ static void draw_screens(void)
     KhdaysScreenPlace lower_place = {0.0f, 0.0f, 0.0f, 0.0f}; /* the two screens' lower one, where drawn */
 #ifdef KHDAYS_MOBILE
     SDL_zero(stylus_rect);
+    SDL_zero(embedded_at);
     SDL_zero(picture_at);
     view_where = "none";
 #endif
@@ -2947,6 +3256,7 @@ static void draw_screens(void)
     draw_way = "nothing (no screens to draw)";
     lower_view_shown = 0;
     fps_count();
+    speed_count(); /* (round 13: the session log's line every 20 s of play) */
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
     SDL_RenderClear(renderer);
     /* the game's pause over a scene's paused video: on one screen its panel over the video's picture
@@ -2965,6 +3275,29 @@ static void draw_screens(void)
         khdays_movie_subtitles_release();
     }
 #ifdef KHDAYS_MOBILE
+    /* Menu pages use both finished DS textures so the upper model and its 2D share their native priority. */
+    if (port2d_drawn && video.one_screen && one_kind == KHDAYS_SCREENS_STACKED && khdays_mobile_portrait(window)) {
+        present_size_as(W, 2 * H, 0);
+        for (int i = 0; i < 2; ++i) {
+            int width;
+            SDL_Texture *texture = screen_texture(i ? !port2d_upper : port2d_upper, &width);
+            if (texture != NULL) {
+                const SDL_FRect from = ds_columns(texture, width), at = {0, i * H, W, H};
+                SDL_SetTextureScaleMode(texture, mode_for(texture, W, H));
+                SDL_RenderTexture(renderer, texture, &from, &at);
+                if (i) {
+                    stylus_rect = lower_view_at = at;
+                    lower_view_shown = 1;
+                    view_where = "below the upper screen";
+                } else {
+                    picture_at = at;
+                }
+            }
+        }
+        draw_way = "the two menu screens stacked";
+        darken(1.0f - khdays_movie_hd_game_level());
+        return;
+    }
     if (fill_now() && one_drawn) {
         int made = 0, wl = 0;
         SDL_Texture *picture = khdays_gfx_render_picture(renderer, &made);
@@ -2978,6 +3311,7 @@ static void draw_screens(void)
         } else if (picture != NULL) {
             draw_fill(picture, NULL, made, 1, other, other != NULL ? ds_columns(other, wl) : (SDL_FRect){0, 0, 0, 0},
                       one_kind == KHDAYS_SCREENS_LOWER);
+            draw_lower_page(&picture_at, made); /* (round 13: the page, at the size it is shown) */
             SDL_FRect text_at;
             if (ds_movie_text && khdays_onescreen_scene() == KHDAYS_SIT_MOVIE && !lower_view &&
                 in_safe_area(256, 192, &text_at)) {
@@ -3040,6 +3374,7 @@ static void draw_screens(void)
             const SDL_FRect at = {((float)columns - (float)made * k) / 2, ((float)H - (float)H * k) / 2,
                                   (float)made * k, (float)H * k};
             picture_at = at;
+            place_embedded_lower(at, k);
             if (one_kind == KHDAYS_SCREENS_LOWER) {
                 stylus_rect = (SDL_FRect){at.x + ((float)made - (float)W) / 2 * k, at.y, (float)W * k, (float)H * k};
             }
@@ -3064,6 +3399,9 @@ static void draw_screens(void)
             one_at_h = at.h;
             SDL_SetTextureScaleMode(picture, mode_for(picture, at.w, at.h));
             SDL_RenderTexture(renderer, picture, NULL, &at);
+#ifdef KHDAYS_MOBILE
+            draw_lower_page(&at, made); /* (round 13: the page, at the size it is shown) */
+#endif
             if (wipe.on) {
                 draw_wipe(&at, k);
             }
@@ -3246,6 +3584,7 @@ void khdays_present_draw(void)
 #ifdef KHDAYS_MOBILE
     drawing_mobile = false;
     khdays_mobile_stylus_rect(renderer, stylus_rect);
+    khdays_mobile_stylus_page(renderer, embedded_at, embedded_round);
     picture_px = to_pixels(picture_at);
     view_px = lower_view_shown ? to_pixels(lower_view_at) : (SDL_FRect){0, 0, 0, 0};
     stylus_px = to_pixels(stylus_rect);

@@ -11,11 +11,14 @@
 enum {
     SCENE_TITLE = 1,
     SCENE_FIELD = 2,
+    SCENE_ROOM_REVIEW = 3,
     SCENE_DAY_CARD = 5,
     SCENE_RESULTS = 6,
     SCENE_SELECT = 7,
+    SCENE_ENDING_SAVE = 9,
     SCENE_MONOLOGUE = 10,
     SCENE_OPENING = 11,
+    SCENE_CONNECTION_ERROR = 12,
     SCENE_CAMP = 19
 };
 
@@ -203,6 +206,12 @@ static uint32_t states_of(const KhdaysSituationInputs *in, int scene)
 {
     uint32_t s = 0;
 #define ST(n) (1u << KHDAYS_ST_##n)
+    if (in->scene == SCENE_CONNECTION_ERROR) {
+        s |= ST(CONNECTION_ERROR);
+    }
+    if (in->scene == SCENE_ROOM_REVIEW || in->scene == SCENE_ENDING_SAVE) {
+        s |= ST(REVIEW_OR_SAVE);
+    }
     if (scene == KHDAYS_SIT_FIELD || scene == KHDAYS_SIT_FIELD_3D_BOTH || scene == KHDAYS_SIT_TUTORIAL) {
         /* a dialog: an event's text (ov023's status bit 1) or a person talking. The event's status
          * counts only while Ov023_SceneRun runs -- in one of the last 8 VBlanks: with the 3D on both

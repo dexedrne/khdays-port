@@ -800,6 +800,9 @@ static const char *const texts[TXT_COUNT][5] = {
                                   "Los subtítulos de las películas del juego. También lo pregunta una partida nueva."},
     /* the phone's single screen (host/render/gpu_present.c): the picture and the movies over the whole display */
     [TXT_VIDEO_PICTURE_FILL] = {"Picture", "Image", "Bild", "Immagine", "Imagen"},
+    [TXT_TOUCH_DPAD] = {"Show D-pad", "Afficher la croix", "Steuerkreuz anzeigen", "Mostra croce direzionale", "Mostrar cruceta"},
+    [TXT_TOUCH_SIZE] = {"Touch size (%)", "Taille tactile (%)", "Touch-Größe (%)", "Dimensione touch (%)", "Tamaño táctil (%)"},
+    [TXT_TOUCH_OPACITY] = {"Touch opacity (%)", "Opacité tactile (%)", "Touch-Deckkraft (%)", "Opacità touch (%)", "Opacidad táctil (%)"},
     [TXT_TOUCH_CONTROLS] = {"On-screen controls", "Commandes tactiles", "Touch-Steuerung", "Comandi touch", "Controles táctiles"},
     [TXT_TOUCH_AUTO] = {"Auto", "Auto", "Auto", "Auto", "Auto"},
     [TXT_VIDEO_MOVIES_FILL] = {"Movies' picture", "Image des vidéos", "Bild der Filmsequenzen", "Immagine dei filmati",

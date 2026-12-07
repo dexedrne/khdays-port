@@ -51,6 +51,8 @@ enum {
                               * memories under the game's noise (host/render/onescreen.c) */
     KHDAYS_ST_MISSION_PANEL_MOD,
     KHDAYS_ST_INFORMATION_MOD, /* a sequence replaces the native information crops */
+    KHDAYS_ST_REVIEW_OR_SAVE, /* scene 3 (room review) or 9 (post-credits save) in the common menu layout */
+    KHDAYS_ST_CONNECTION_ERROR,
     KHDAYS_STATES
 };
 

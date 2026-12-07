@@ -19,6 +19,20 @@ int khdays_ui_mission_panel_cell(int engine, int bg, int x, int y)
     (void)x;
     return mission_panel_owned && engine == 1 && (bg == 0 || bg == 2) && y >= 19 && y < 24;
 }
+/* Round 15's placement test: whether the phone is upright and the field's dialog shows. */
+static int test_upright, test_dialog;
+int khdays_composition_upright(void)
+{
+    return test_upright;
+}
+int khdays_onescreen_scene(void)
+{
+    return test_dialog ? KHDAYS_SIT_FIELD : KHDAYS_SIT_UNKNOWN;
+}
+unsigned khdays_onescreen_states(void)
+{
+    return test_dialog ? (1u << KHDAYS_ST_DIALOG) : 0u;
+}
 static int obtained_sequence_enabled, obtained_sequence_owned, obtained_sequence_calls, retiring_notice;
 static unsigned obtained_sequence_ink;
 static KhdaysUiElement notification_anchors[3];
@@ -1670,6 +1684,65 @@ static void live_font_switch(void)
     khdays_hud_settings_publish(preferences);
 }
 
+/* Round 15: the field dialogue's entry lines are the panel's 24 x 5 text surface, its cells at (4,18) of
+ * the box's 32-cell map. Held upright with the field's dialog up the port draws them three cells right, so
+ * the 192 columns sit centred in the box's 256; lying down, or with no dialog, they keep the game's place.
+ * A caption surface (24 x 2) and the lower screen's surfaces never move. */
+static int dialogue_lines_x(void)
+{
+    for (int i = 0; i < submission_count; ++i)
+        if (submissions[i].w == 192.0f && submissions[i].h == 40.0f)
+            return (int)submissions[i].x;
+    return -1;
+}
+
+static void dialogue_lines_portrait(void)
+{
+    setup(4);
+    cc->area_width = cc->param = 24;
+    cc->area_height = 5;
+    c = canvas_of(cc, "dialogue lines test");
+    CHECK(c != NULL);
+    for (int row = 0; row < 5; row += 2)
+        draw_xy(0, row * 8 + 3);
+    memcpy(vram + 0xd0 * 32, ram + 1024, c->bytes);
+    chars_loaded(0, 1, ram + 1024, 0xd0 * 32, c->bytes);
+    CHECK(c->display_count == 3);
+    map_width = map_height = 32;
+    memset(map_cells, 0, sizeof(map_cells));
+    for (int row = 0; row < 5; ++row)
+        for (int col = 0; col < 24; ++col)
+            map_cells[(18 + row) * 32 + 4 + col] = (uint16_t)((0xd0 + row * 24 + col) | 0xf000);
+    test_upright = 1;
+    test_dialog = 1;
+    submission_count = 0;
+    emit();
+    CHECK(dialogue_lines_x() == 4 * 8 + DIALOGUE_LINES_SHIFT);
+    {
+        Canvas caption = *c;
+        caption.area_h = 2; /* (the speaker's name surface) */
+        CHECK(dialogue_lines_shift(&caption) == 0);
+        caption.area_h = 5;
+        caption.engine = 1; /* (the lower screen's) */
+        CHECK(dialogue_lines_shift(&caption) == 0);
+        caption.engine = 0;
+        CHECK(dialogue_lines_shift(&caption) == DIALOGUE_LINES_SHIFT);
+    }
+    test_dialog = 0;
+    submission_count = 0;
+    emit();
+    CHECK(dialogue_lines_x() == 4 * 8);
+    test_upright = 0;
+    test_dialog = 1;
+    submission_count = 0;
+    emit();
+    CHECK(dialogue_lines_x() == 4 * 8);
+    test_upright = test_dialog = 0;
+    while (canvas_count)
+        forget(&canvases[0]);
+    printf("Field dialogue lines upright: %s\n", failures ? "FAIL" : "PASS");
+}
+
 int main(int argc, char **argv)
 {
     graphics_replacements();
@@ -1696,6 +1769,7 @@ int main(int argc, char **argv)
     button_icon_tests();
     fitted_capture_tests();
     fitted_duplicate_tail_tests();
+    dialogue_lines_portrait();
     setup(4);
     CHECK(!khdays_ui_text_numeric(font, KHDF_LAYOUT_PANEL_COUNTER));
     numeric_layout_enabled = 1;

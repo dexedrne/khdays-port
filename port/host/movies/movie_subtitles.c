@@ -2,6 +2,7 @@
  * line's frames, place and texels), written by tools/hd/theater_movies.py; the format and how frames
  * are counted: docs/HD_SCREENS.md, "The HD videos' subtitles". */
 #include "movie_subtitles.h"
+#include "subtitle_scale.h"
 
 #include <SDL3/SDL.h>
 
@@ -16,6 +17,8 @@
 typedef struct Line {
     int first, end, x, y, u, v, w, h;
     int fade_in, fade_out; /* frames it takes to come and to go (the theater's animated lines'), 0 none */
+    int ink;               /* the glyphs' ink height in the picture: its bright rows (the outline left out) */
+    int block_bottom;      /* its cue's lowest row's bottom (a round 14 line grows up from there) */
 } Line;
 
 typedef struct Subtitles {
@@ -24,6 +27,8 @@ typedef struct Subtitles {
     int count;
     uint8_t *pixels; /* the atlas's, until the host's thread makes its texture */
     int atlas_w, atlas_h;
+    int ink;    /* the lines' tallest ink, in the picture's pixels (round 14) */
+    int widest; /* the widest line, in the picture's pixels (round 14) */
 } Subtitles;
 
 static SRWLOCK lock = SRWLOCK_INIT;
@@ -97,6 +102,62 @@ static int read_file(const char *path, Subtitles *s)
         drop(s);
         return 0;
     }
+    /* Round 14: each line's ink height, measured on the atlas -- its glyphs' bright rows, the outline
+     * around them left out (the size a reader sees; the theater's font is white with a dark edge) --
+     * and its cue's bottom (the lines of one cue -- the same frames and fades -- are rows of a block,
+     * which grows up from its lowest row as one, its rows 51 apart, when the phone's portrait enlarges
+     * them). A line whose glyphs are not bright (not the theater's own) counts every row with a texel. */
+    for (int i = 0; i < s->count; ++i) {
+        Line *l = &s->lines[i];
+        const int x0 = l->u < 0 ? 0 : l->u;
+        const int y0 = l->v < 0 ? 0 : l->v;
+        const int x1 = l->u + l->w > s->atlas_w ? s->atlas_w : l->u + l->w;
+        const int y1 = l->v + l->h > s->atlas_h ? s->atlas_h : l->v + l->h;
+        int top = -1, bottom = -1, bright_top = -1, bright_bottom = -1;
+        for (int y = y0; y < y1; ++y) {
+            int any = 0, bright = 0;
+            for (int x = x0; x < x1; ++x) {
+                const uint8_t *p = &s->pixels[4 * ((size_t)y * (size_t)s->atlas_w + (size_t)x)];
+                if (p[3] != 0) {
+                    any = 1;
+                    if ((int)p[0] + (int)p[1] + (int)p[2] > 480) {
+                        bright = 1;
+                    }
+                }
+            }
+            if (any) {
+                if (top < 0) {
+                    top = y;
+                }
+                bottom = y;
+            }
+            if (bright) {
+                if (bright_top < 0) {
+                    bright_top = y;
+                }
+                bright_bottom = y;
+            }
+        }
+        if (bright_top >= 0) {
+            top = bright_top;
+            bottom = bright_bottom;
+        }
+        l->ink = top < 0 ? 0 : bottom - top + 1;
+        l->block_bottom = l->y + l->h;
+        for (int j = 0; j < s->count; ++j) {
+            const Line *o = &s->lines[j];
+            if (o->first == l->first && o->end == l->end && o->fade_in == l->fade_in && o->fade_out == l->fade_out &&
+                o->y + o->h > l->block_bottom) {
+                l->block_bottom = o->y + o->h;
+            }
+        }
+        if (l->ink > s->ink) {
+            s->ink = l->ink;
+        }
+        if (l->w > s->widest) {
+            s->widest = l->w;
+        }
+    }
     return 1;
 }
 
@@ -136,7 +197,8 @@ void khdays_movie_subtitles_release(void)
     ReleaseSRWLockExclusive(&lock);
 }
 
-void khdays_movie_subtitles_draw(SDL_Renderer *renderer, double time, double fps, int width, int height)
+void khdays_movie_subtitles_draw(SDL_Renderer *renderer, double time, double fps, int width, int height,
+                                 float least_ink)
 {
     int frame;
     float kx, ky;
@@ -180,11 +242,31 @@ void khdays_movie_subtitles_draw(SDL_Renderer *renderer, double time, double fps
     }
     kx = (float)width / (float)shown.picture_w;
     ky = (float)height / (float)shown.picture_h;
+    /* Round 14: on the phone held upright (least_ink > 0) the lines are drawn so their glyphs' ink is
+     * least_ink pixels tall -- the size the phone's other text has -- as far as the picture's width lets
+     * them, each line centred where it was and its cue growing up from its own bottom; and their places
+     * kept inside the picture. 1 (the file's own size: the desktop, the landscape) otherwise. */
+    const float grow = khdays_subtitle_grow(least_ink, (float)shown.ink * ky, (float)shown.widest * kx, (float)width);
+    if (grow > 1.0f) {
+        static int told;
+        if (!told) {
+            told = 1;
+            fprintf(stderr,
+                    "movies: the subtitles drawn at %.2fx: the lines' ink %d pixels of the picture (%.1f drawn), "
+                    "the widest line %d (* %.2f = %d of %d)\n",
+                    (double)grow, shown.ink, (double)((float)shown.ink * ky * grow), shown.widest, (double)kx,
+                    (int)((float)shown.widest * kx), width);
+        }
+    }
     for (int i = 0; i < shown.count; ++i) {
         const Line *l = &shown.lines[i];
         if (frame >= l->first && frame < l->end) {
             const SDL_FRect from = {(float)l->u, (float)l->v, (float)l->w, (float)l->h};
-            const SDL_FRect at = {(float)l->x * kx, (float)l->y * ky, (float)l->w * kx, (float)l->h * ky};
+            float place[4];
+            SDL_FRect at;
+            khdays_subtitle_place((float)l->x, (float)l->y, (float)l->w, (float)l->h, (float)l->block_bottom,
+                                  (float)shown.picture_w, (float)shown.picture_h, grow, place);
+            at = (SDL_FRect){place[0] * kx, place[1] * ky, place[2] * kx, place[3] * ky};
             float alpha = 1.0f;
             if (l->fade_in > 0 && frame - l->first < l->fade_in) {
                 alpha = (float)(frame - l->first + 1) / (float)(l->fade_in + 1);
