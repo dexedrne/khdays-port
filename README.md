@@ -1,3 +1,30 @@
+# Kingdom Hearts 358/2 Days on Windows, iPhone and iPad
+
+This is a fork of [Yokimitsuro's khdays-port](https://github.com/Yokimitsuro/khdays-port), the native port of Days. It adds the iPhone and iPad version. You need your own copy of the game: there is no ROM and no game file in here.
+
+**On Windows**, get the installer from the [original project's releases](https://github.com/Yokimitsuro/khdays-port/releases/latest). It asks for your ROM and does the rest.
+
+## iPhone and iPad (work in progress)
+
+One screen, upright or sideways, with touch controls, a DualSense or a Switch Pro controller. It targets 60 fps, up to 120 where the display can show it, and you can add your own HD cutscenes. There is no ready app to download, you build it yourself on a Mac with Xcode ([what the Mac needs](https://github.com/dexedrne/khdays-port/blob/ios/tools/ios/MAC-STEPS.md)).
+
+1. On the Mac, in Terminal:
+
+   ```sh
+   git clone --branch ios --recurse-submodules https://github.com/dexedrne/khdays-port.git khdays/src
+   cd khdays/src
+   tools/ios/build-unsigned-ipa.sh
+   ```
+
+2. Open `khdays/build/iphoneos/khdays-unsigned.ipa` in your iOS sideloading app. It signs the app with your own account and installs it.
+3. In Files, put your European game dump into the 358/2 Days folder as `Kh358.nds`, then start the game.
+
+Controls, HD movies and thanks are in the [`ios` branch README](https://github.com/dexedrne/khdays-port/tree/ios#3582-days-on-iphone-and-ipad).
+
+More Kingdom Hearts mods and tools: [vyvanse.beer/kh-mods](https://vyvanse.beer/kh-mods/). Everything below is the original project's README.
+
+---
+
 # khdays-port
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/rVeTPhPbsx)
@@ -11,10 +38,6 @@ interrupts and the system calls of its SDK -- and, around it, what a PC version
 wants: modern controls, rendering, resolutions, a single-screen mode and
 replaceable content. This is how other decompilation-based ports work: the
 game code is the original's, readable and moddable; the platform layer is new.
-
-## iPhone and iPad (work in progress)
-
-The native port runs on iPhone and iPad too. That work lives on the [`ios` branch](https://github.com/dexedrne/khdays-port/tree/ios): single screen, DualSense and Switch Pro controllers, touch controls (auto, on or off), the HD cutscenes and 60 to 120 fps. Its README covers the controllers, touch keys and controls.
 
 > [!IMPORTANT]
 > This repository contains no ROM, game assets, audio, video, text, SDK files or
