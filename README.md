@@ -1,3 +1,40 @@
+# 358/2 Days on iPhone and iPad
+
+This is the `ios` branch of a fork of [Yokimitsuro's khdays-port](https://github.com/Yokimitsuro/khdays-port), the native port of Kingdom Hearts 358/2 Days. Work in progress. On Windows, use the [original project](https://github.com/Yokimitsuro/khdays-port/releases/latest).
+
+It runs on one screen, upright or sideways. Play with touch controls, a DualSense or a Switch Pro controller. It targets 60 fps and up to 120 fps on supported displays. You can add your own HD cutscenes.
+
+**Build and install**
+
+There is no ready app to download. You need a Mac with Xcode ([what the Mac needs](tools/ios/MAC-STEPS.md)) and your own European copy of the game.
+
+1. On the Mac, in Terminal:
+
+   ```sh
+   git clone --branch ios --recurse-submodules https://github.com/dexedrne/khdays-port.git khdays/src
+   cd khdays/src
+   tools/ios/build-unsigned-ipa.sh
+   ```
+
+2. Import `khdays/build/iphoneos/khdays-unsigned.ipa` into your iOS sideloading app. Have it sign and install the app with your own account.
+3. In Files, open the 358/2 Days folder under On My iPhone or On My iPad. Put your European game dump there as `Kh358.nds`, then launch the game.
+
+For HD movies, put your `hd*.mp4` files in `data/cutscenes/cinematics/` inside that folder.
+
+**Controls**
+
+Tap or drag the visible lower screen with one finger to use the DS stylus. You can hold a touch button or the movement stick with another finger.
+
+Touch controls appear when you have no controller connected. Click the DualSense touch pad or press Capture on Switch Pro to see the lower screen. Tap Settings or press L3 for video and control options.
+
+Thanks to [sonofskywalker3](https://github.com/sonofskywalker3) for the upstream performance and single-screen work. His [Android port](https://github.com/sonofskywalker3/khdays-358-android) contributed sharper lower-screen pages, the 20-second performance log and subtitle placement. His beta 14 also contributed background preparation of KH2 model cloth and lower-screen reuse when another screen’s HUD changes. Added and replaced rooms use their own floor heights, from Yokimitsuro’s khdays-port via his Android port. The fix that lets distant enemies move every frame comes from [Yokimitsuro’s development branch](https://github.com/Yokimitsuro/khdays-port/tree/development).
+
+**App icon:** use the [KH Melon Mix](https://github.com/vitor251093/KHMelonMix) logo. Save it as a PNG, run `python3 tools/ios/make_icon.py logo.png ../my-icon/Assets.xcassets`, then build with `ICON_CATALOG=$PWD/../my-icon/Assets.xcassets`. The repository's own icon is only a placeholder.
+
+Everything below is the original project's README.
+
+---
+
 # khdays-port
 
 [![Discord](https://img.shields.io/badge/Discord-Join%20the%20community-5865F2?logo=discord&logoColor=white)](https://discord.gg/rVeTPhPbsx)
@@ -23,27 +60,6 @@ game code is the original's, readable and moddable; the platform layer is new.
 > doing when it did.
 
 AI-assisted coding tools were used to help make this possible.
-
-
-## 358/2 Days on iPhone and iPad
-
-The native Days port on one screen, upright or sideways. Play with touch controls, a DualSense or a Switch Pro controller. It targets 60 fps and up to 120 fps on supported displays. You can add your own HD cutscenes.
-
-**Install the unsigned IPA**
-
-1. Import `khdays-unsigned.ipa` into your iOS sideloading app. Have it sign and install the app with your own account.
-2. In Files, open the 358/2 Days folder under On My iPhone or On My iPad. Put your European game dump there as `Kh358.nds`, then launch the game.
-3. For HD movies, put your `hd*.mp4` files in `data/cutscenes/cinematics/` inside that folder.
-
-Tap or drag the visible lower screen with one finger to use the DS stylus. You can hold a touch button or the movement stick with another finger.
-
-Touch controls appear when you have no controller connected. Click the DualSense touch pad or press Capture on Switch Pro to see the lower screen. Tap Settings or press L3 for video and control options.
-
-To build the IPA on a Mac, run `tools/ios/build-unsigned-ipa.sh` from this checkout. The file lands in `../build/iphoneos/khdays-unsigned.ipa`. [Build requirements](tools/ios/MAC-STEPS.md)
-
-Thanks to [sonofskywalker3](https://github.com/sonofskywalker3) for the upstream performance and single-screen work. His [Android port](https://github.com/sonofskywalker3/khdays-358-android) contributed sharper lower-screen pages, the 20-second performance log and subtitle placement. His beta 14 also contributed background preparation of KH2 model cloth and lower-screen reuse when another screen’s HUD changes. Added and replaced rooms use their own floor heights, from Yokimitsuro’s khdays-port via his Android port. The fix that lets distant enemies move every frame comes from [Yokimitsuro’s development branch](https://github.com/Yokimitsuro/khdays-port/tree/development).
-
-**App icon:** use the [KH Melon Mix](https://github.com/vitor251093/KHMelonMix) logo. Save it as a PNG, run `python3 tools/ios/make_icon.py logo.png ../my-icon/Assets.xcassets`, then build with `ICON_CATALOG=$PWD/../my-icon/Assets.xcassets`. The repository's own icon is only a placeholder.
 
 ## Status
 
